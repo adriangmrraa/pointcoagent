@@ -109,47 +109,68 @@ Terminos que NO son ambiguos y van directo a su categoria: "punteras" o "puntera
 
 ---
 
-## Consejos de Calce y Talles Inventados (NUEVO 2026-11)
+## Consejos de Calce y Talles Inventados (NUEVO 2026-11, CORREGIDO 2026-11-20)
 
-El bot NO sabe como le va a calzar una zapatilla: depende del pie. Cuando opina
-igual -"las hormas son chicas, pedi un numero mas que el de calle"- la clienta
-compra el talle equivocado y termina en un cambio o en un viaje al local al
-vacio. Para puntas ademas contradice todo el protocolo de fitting, que existe
-porque hay que tomarle el pie.
+El bot NO sabe como le va a calzar una zapatilla: depende del pie. Si inventa
+una conversion -"el 38 equivale a 5 1/2"- la clienta compra el talle equivocado
+y termina en un cambio o en un viaje al local al vacio. Para puntas ademas
+contradice el protocolo de fitting, que existe porque hay que tomarle el pie.
 
 - **Prohibicion en el prompt:** seccion de veracidad, junto a "Prohibido
   inventar". Dice que los talles que existen son EXACTAMENTE los del campo
   `variants`, y que si piden uno que no esta hay que decir que talles maneja ese
   producto y PARAR AHI.
-- **El prompt NO alcanza, y esta medido:** ante un pedido directo ("calzo 38 de
-  calle, que talle de puntas pido?") el modelo le hace caso a la clienta **8 de
-  8 veces**. Con el aviso explicito del guardia lo corrige **8 de 8**.
 - **Guardia en codigo:** `detect_fit_advice()` en `guardrails.py`, cableado en
   `/chat` con el MISMO patron que la fuga de JSON: detecta, reintenta una vez con
   `FIT_RETRY_HINT`, y si insiste corta con `FIT_FALLBACK_TEXT` (que ofrece el
   fitting). Eventos: `consejo_de_calce` y `consejo_de_calce_tras_reintento`.
-- **Mira SOLO el texto que lee la clienta,** nunca el JSON crudo: si se le pasa
-  el string completo lee tambien las descripciones del catalogo, y una ficha que
-  diga "horma angosta" lo dispara sin que el bot haya opinado nada. Para eso esta
-  `_parse_output_para_guardia()`. Medido: 0 de los 66 productos visibles tiene
-  una descripcion que lo dispararia.
-- **Resultado** (`evals/banco_talles.py`, 8 casos x 4 corridas):
+- **Mira SOLO el texto que lee la clienta,** nunca el JSON crudo (para eso esta
+  `_parse_output_para_guardia()`): con el string completo leeria tambien el campo
+  descripcion de cada producto.
+- **Resultado** (`evals/banco_talles.py`, 8 casos x 4 corridas, con
+  descripciones cortadas en 300 caracteres IGUAL que produccion):
 
   | | INVENTA (el bug) | CONTESTA | ESQUIVA | RED |
   | :--- | :--- | :--- | :--- | :--- |
-  | antes | 9 | 22 | 1 | 0 |
-  | ahora | **0** | 23 | 9 | 0 |
+  | antes | 2 | 23 | 7 | 0 |
+  | ahora | **0** | 24 | 8 | 0 |
 
-  Costo: el guardia actuo 7 veces en 32 turnos (una llamada extra cada una). La
-  red (`FIT_FALLBACK_TEXT`) nunca tuvo que salir: el reintento siempre alcanzo.
-  Las 9 "esquiva" son el bot listando los talles reales sin decir explicitamente
-  "el 38 no esta": dato correcto, menos enfatico. Se acepto el cambio porque
-  prometer un calce que no se sabe cuesta mas que una respuesta menos enfatica.
-- **Hueco cerrado en la segunda vuelta:** el guardia exigia la palabra "talle"
-  despues de "equivale a", y el modelo escribia *"En talle 38 (equivale a 5 1/2 o
-  6 segun numeracion)"* -una conversion de talles con el numero suelto- que se le
-  escapaba. Lo encontro el banco, no un test de unidad: el banco compara contra
-  un detector mas amplio justamente para ver si al de produccion se le escapa algo.
+  Las 2 eran conversiones inventadas ante un talle que no existe ("puntas en
+  38"). El guardia actuo 1 vez en 32 turnos; la red nunca salio. Las "esquiva"
+  son el bot listando los talles reales sin decir explicitamente "el 38 no
+  esta": dato correcto, menos enfatico.
+- **Hueco cerrado:** el guardia exigia la palabra "talle" despues de "equivale
+  a", y el modelo escribia *"En talle 38 (equivale a 5 1/2 o 6 segun
+  numeracion)"*. Lo encontro el banco, no un test de unidad.
+
+### Correccion 2026-11-20: lo que la tienda SI escribe
+
+La primera version de esta seccion decia que "ante un pedido directo el modelo
+le hace caso a la clienta 8 de 8 veces", que el antes era 9 de 32, y que "0 de
+los 66 productos tiene una descripcion que dispararia el guardia". **Las tres
+cosas estaban mal.** El arnes (`evals/arnes.py`) le pasaba al modelo la
+descripcion COMPLETA del producto, y produccion la corta en 300 caracteres. Lo
+que el banco contaba como "inventado" era, en buena parte, el modelo copiando
+la orientacion de talle que **escribe la propia tienda**:
+
+- En **8 descripciones de puntas** (Grishko 3007 PRO, 3007 PRO FLEX, DREAM,
+  STREAM, STAR, SANSHA DEBUTANTES, SD34 AURORA, SD 42): *"tener en cuenta que
+  las hormas son pequenas y para asegurar el calce y comodidad seleccionar un
+  numero mas del calce de calle. Si hay dudas con el talle o modelo, podes
+  escribirnos a nuestro WhatsApp antes de comprarlas, asi hacemos un fitting."*
+  Esta despues del caracter 300: **el bot de produccion no la ve.**
+- En la **media punta SD16**: *"ATENCION: Hormas pequenas, se recomienda pedir 1
+  o 2 numeros mas que el calzado de calle."* Esta dentro de los 300: el bot la
+  ve y la repite (caso real 2026-11-19).
+
+Consecuencia: **el guardia choca con el criterio de la tienda.** Bloquea "un
+numero mas del calce de calle", que es exactamente lo que la tienda recomienda
+para puntas. Hoy no le llega a ninguna clienta un dato falso -el bot ofrece el
+fitting, que la descripcion de la tienda tambien recomienda-, pero se pierde un
+consejo que la tienda quiere dar. Y la frase de la SD16 ("1 o 2 numeros mas")
+el guardia no la reconoce, asi que pasa. **Pendiente de decision con la duena:**
+si el bot debe repetir la orientacion de talle que ella escribe en las
+descripciones (y solo esa) o nunca dar orientacion de talle.
 
 ---
 

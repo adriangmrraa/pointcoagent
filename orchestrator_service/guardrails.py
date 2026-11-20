@@ -185,10 +185,13 @@ def detect_internal_leak(output):
 # viaje al local al vacio. Para puntas ademas contradice todo el protocolo de
 # fitting, que existe justamente porque hay que tomarle el pie.
 #
-# La prohibicion esta en el prompt, pero medido con el modelo real no alcanza:
-# ante un pedido directo ("calzo 38 de calle, que talle de puntas pido?") el
-# modelo le hace caso a la clienta 3 de 3 veces. Por eso tambien se chequea
-# aca, en codigo, donde no se lo puede convencer de lo contrario.
+# La prohibicion esta en el prompt, y ademas se chequea aca en codigo. Lo que
+# se midio con el modelo real y descripciones IGUALES a las de produccion
+# (cortadas en 300 caracteres): ante un talle que no existe inventaba
+# conversiones -"el 38 equivale a 5 1/2"- en 2 de 4 corridas; con el prompt y el
+# guardia, en 0. Una primera medicion decia "8 de 8" y estaba mal: el arnes le
+# pasaba la descripcion completa y el modelo copiaba la orientacion de talle que
+# escribe la propia tienda (ver AGENTS.md, Consejos de Calce).
 #
 # IMPORTANTE: esto detecta AFIRMACIONES sobre el calce. Preguntarle el talle a
 # la clienta, o decirle que talles hay, es correcto y no tiene que disparar.

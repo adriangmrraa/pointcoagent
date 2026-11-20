@@ -1829,9 +1829,9 @@ async def chat_endpoint(request: Request, event: InboundChatEvent, x_internal_to
         # opina igual ("la horma es chica, pedi un numero mas que el de calle"),
         # la clienta compra el talle equivocado y termina en un cambio o en un
         # viaje al local al vacio; para puntas ademas contradice el fitting.
-        # La prohibicion esta en el prompt pero NO alcanza: ante un pedido
-        # directo el modelo le hace caso a la clienta 8 de 8 veces. Con el aviso
-        # explicito lo corrige 8 de 8, asi que se reintenta igual que la fuga.
+        # Medido con descripciones iguales a las de produccion: inventaba
+        # conversiones de talle ("el 38 equivale a 5 1/2") en 2 de 4 corridas, y
+        # con el prompt y este guardia en 0. Se reintenta igual que la fuga.
         calce = detect_fit_advice(_parse_output_para_guardia(output))
         if calce:
             logger.warning("consejo_de_calce", frase=calce[:120], conv_id=str(conv_id), attempt=1)

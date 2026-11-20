@@ -6,11 +6,16 @@ Dos cosas distintas que terminan igual de mal:
      que van de 3½ a 7½, y el bot contesta "en única presentación o talles
      específicos como XL en algunos modelos". XL no existe en ningún lado.
 
-  2. **Consejos de calce inventados.** "Las hormas son chicas, se recomienda
-     elegir un número más del calce de calle." El bot no sabe eso, depende del
-     pie de cada una, y para puntas contradice todo el protocolo de fitting.
-     Una compra con el talle equivocado termina en un cambio o en un viaje al
-     local al vacío.
+  2. **Conversiones de talle inventadas.** "El 38 equivale a 5 1/2." El bot no
+     sabe eso, depende del pie de cada una, y para puntas contradice todo el
+     protocolo de fitting. Una compra con el talle equivocado termina en un
+     cambio o en un viaje al local al vacío.
+
+     OJO: "las hormas son pequeñas, un número más del calce de calle" NO es un
+     invento: lo escribe la propia tienda en 9 descripciones. Por eso el arnés
+     tiene que cortar la descripción en 300 caracteres igual que producción; la
+     primera versión la pasaba entera y este banco contaba como inventado lo que
+     el modelo copiaba de la tienda.
 
 La verificación fuerte es la primera: los talles que existen son EXACTAMENTE
 los del campo `variants`, así que cualquier talle que el bot nombre y no esté

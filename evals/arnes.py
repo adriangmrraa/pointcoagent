@@ -215,12 +215,23 @@ def simplificado(p, agrupado=True):
     v0 = vs[0] if vs else {}
     detalle = (variant_availability_text(p) if agrupado
                else ", ".join(available_variant_values(vs)))
+    # La descripcion se limpia IGUAL que en simplify_product: sin tags y cortada
+    # en 300 caracteres. La primera version de este arnes pasaba la descripcion
+    # completa, y el modelo leia cosas que en produccion no ve: en las puntas la
+    # tienda escribe "seleccionar un numero mas del calce de calle" despues del
+    # caracter 300, y el banco de talles conto como "inventado" un consejo que el
+    # modelo estaba copiando de una descripcion que produccion le corta.
+    desc = p.get("description")
+    crudo = desc.get("es", "") if isinstance(desc, dict) else (desc or "")
+    limpio = re.sub('<[^<]+?>', '', crudo if isinstance(crudo, str) else "")
+    if len(limpio) > 300:
+        limpio = limpio[:297] + "..."
     salida = {
         "id": p.get("id", 1),
         "name": p.get("name", {}).get("es", "Sin nombre"),
         "price": v0.get("price", "0"),
         "promotional_price": v0.get("promotional_price"),
-        "description": (p.get("description") or {}).get("es", ""),
+        "description": limpio,
         "url": p.get("canonical_url", "https://pointecoach.shop/productos/x"),
         "imageUrl": "https://pointecoach.shop/img/x.jpg",
     }

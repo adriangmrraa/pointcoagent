@@ -195,8 +195,9 @@ def test_el_fallback_de_fuga_sobrevive_al_guardrail_de_urls():
 # El bot no sabe cómo le va a calzar una zapatilla: depende del pie. Si opina
 # igual, la clienta compra el talle equivocado y termina en un cambio o en un
 # viaje al local al vacío; para puntas además contradice el fitting. La
-# prohibición está en el prompt, pero medido con el modelo real no alcanza: ante
-# un pedido directo le hace caso a la clienta 8 de 8 veces.
+# prohibición está en el prompt y además en este guardia. Medido con
+# descripciones iguales a las de producción: inventaba conversiones de talle
+# ("el 38 equivale a 5 1/2") en 2 de 4 corridas, y ahora en 0.
 
 from guardrails import detect_fit_advice  # noqa: E402
 
@@ -248,8 +249,10 @@ def test_no_dispara_con_mensajes_legitimos():
 
 def test_solo_mira_el_texto_que_lee_la_clienta():
     # Si la DESCRIPCIÓN del catálogo habla de horma, eso lo escribió la tienda.
-    # Medido: 0 de los 66 productos visibles tiene una descripción así, pero el
-    # guardia no debe mirar ahí igual.
+    # Pasa de verdad: 9 de los 66 productos visibles traen orientación de talle
+    # de la tienda ("las hormas son pequeñas... un número más del calce de
+    # calle"). El guardia no mira el campo descripción; si el BOT copia esa
+    # frase en su mensaje, ahí sí la ve (ver AGENTS.md, Consejos de Calce).
     salida = {"messages": [{"text": "Mirá, tenemos estas opciones. Precio: $259000"}],
               "description": "Horma angosta, suele calzar más chico"}
     assert detect_fit_advice(salida) is None

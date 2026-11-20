@@ -166,9 +166,9 @@ def test_el_rescate_solo_corre_con_la_busqueda_vacia():
 
 
 # --- guardia de consejos de calce (2026-11) ---------------------------------
-# El prompt prohibe opinar sobre calce, pero medido con el modelo real no
-# alcanza: ante un pedido directo ("calzo 38 de calle, que talle pido?") le hace
-# caso a la clienta 8 de 8 veces. Con el aviso del guardia lo corrige 8 de 8.
+# El prompt prohibe opinar sobre calce y este guardia lo hace cumplir. Medido
+# con descripciones iguales a las de produccion: inventaba conversiones de talle
+# ("el 38 equivale a 5 1/2") en 2 de 4 corridas, y ahora en 0.
 # Estos tests existen para que el guardia no se desconecte sin que nos demos
 # cuenta: una llamada que no esta cambia el comportamiento sin romper ningun
 # test de unidad.
