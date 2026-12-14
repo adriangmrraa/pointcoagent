@@ -590,3 +590,28 @@ def test_simplify_product_siempre_manda_el_campo_variants():
     # y que no haya quedado una asignación condicional que pueda omitir la clave
     assert '"variants"' not in src.split("def simplify_product")[1].split("return salida")[0] \
         or "or SIN_VARIANTES" in src.split("def simplify_product")[1].split("return salida")[0]
+
+
+# --- alias de gift card -------------------------------------------------------
+from catalog import search_term_alias  # noqa: E402
+
+
+def test_alias_lleva_las_formas_de_pedir_una_gift_card():
+    for q in ("tarjeta de regalo", "tarjetas de regalo", "voucher de regalo",
+              "giftcard", "gift cards", "vale de regalo", "Voucher"):
+        assert search_term_alias(q) == "Gift Card", q
+
+
+def test_regalo_solo_no_es_una_gift_card():
+    # "un regalo para mi sobrina" busca un PRODUCTO para regalar.
+    for q in ("un regalo para mi sobrina", "regalo", "regalos de navidad",
+              "tarjeta", "pago con tarjeta"):
+        assert search_term_alias(q) != "Gift Card", q
+
+
+def test_alias_no_repite_la_busqueda_que_ya_se_hizo():
+    assert search_term_alias("Gift Card") is None
+
+
+def test_el_alias_de_pollerita_sigue_igual():
+    assert search_term_alias("pollerita") == "pollerin"

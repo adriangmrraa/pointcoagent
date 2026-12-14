@@ -211,3 +211,25 @@ def test_el_guardia_no_lee_el_json_crudo():
             assert isinstance(arg, ast.Call) and getattr(arg.func, "id", "") == \
                 "_parse_output_para_guardia", \
                 "hay que normalizar el output antes de pasarlo al guardia"
+
+
+# --- cupones y pedidos (2026-12-14) -------------------------------------------
+
+def test_cupones_list_ya_no_depende_de_n8n():
+    # El servidor n8n devuelve 404: la tool estaba muerta sin que nadie lo viera.
+    f = _funcion("cupones_list")
+    assert not _lineas_llamando(f, "call_mcp_tool"), "cupones_list volvio a usar n8n"
+    assert _lineas_llamando(f, "public_coupons"), "falta filtrar los cupones vigentes"
+    assert _lineas_llamando(f, "strip_private_coupons"), "falta la barrera de gift cards"
+
+
+def test_cupones_list_conserva_su_docstring():
+    # Es lo que el modelo lee para decidir cuando llamarla: cambiarlo mueve el ruteo.
+    f = _funcion("cupones_list")
+    assert ast.get_docstring(f) == "List active coupons and discounts from Tienda Nube via n8n MCP."
+
+
+def test_orders_no_le_pasa_el_pedido_crudo_al_modelo():
+    f = _funcion("orders")
+    assert _lineas_llamando(f, "simplify_orders"), \
+        "orders devuelve el pedido crudo: datos personales y cupon aplicado"

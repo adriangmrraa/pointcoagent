@@ -88,6 +88,11 @@ def filter_outbound_messages(messages, allowed_urls, store_website=""):
 
         if text:
             msg["text"] = _PRICE_NONE_RE.sub("Precio: a consultar", text)
+            # Ultima barrera: ningun codigo de gift card sale por WhatsApp, venga
+            # de donde venga (una tool, el historial, un descuido del modelo). Un
+            # codigo es plata de una clienta. Va DESPUES del chequeo de links: un
+            # link con un codigo adentro ya fue validado o descartado arriba.
+            msg["text"] = mask_private_codes(msg["text"])
 
         if msg.get("text") or msg.get("imageUrl"):
             kept.append(msg)
@@ -271,13 +276,28 @@ def detect_fit_advice(output):
 # no recibe, no lo puede filtrar ni con el prompt roto.
 #
 # Se considera privado un cupon si:
-#   - su codigo empieza con un prefijo de regalo (la automatizacion de gift
-#     cards de Tienda Nube usa "GIFT" + 6 caracteres), o
+#   - su codigo empieza con GIFT (la automatizacion de gift cards de Tienda
+#     Nube usa "GIFT" + 6 caracteres por defecto), o
 #   - admite UN solo uso en total (max_uses == 1): un codigo de un solo uso es
 #     personal por definicion, nunca una promo para difundir.
-PRIVATE_COUPON_PREFIXES = ("GIFT", "REGALO")
-_PRIVATE_CODE_RE = re.compile(r'\b(?:GIFT|REGALO)[-_]?[A-Z0-9]{4,}\b', re.IGNORECASE)
+# Solo GIFT, el prefijo de la automatizacion de gift cards. Hubo tambien
+# "REGALO" y se saco (2026-12-14): escondia promos PUBLICAS con ese nombre, y en
+# diciembre "REGALO10" o "REGALONAVIDAD" es justo lo que la duena usaria. El bot
+# habria dicho "no hay promos" sin que nadie se enterara.
+PRIVATE_COUPON_PREFIXES = ("GIFT",)
+# El "(?!CARDS?\b)" no es un detalle: sin el, "GIFT" + 4 caracteres tambien
+# matchea "gift-card-50-000-e8mnx" (el link del producto) y "gift-cards-91oh1"
+# (el de la categoria), y enmascarar eso rompe justo el link que el bot tiene
+# que mandar para venderlas.
+_PRIVATE_CODE_RE = re.compile(r'\bGIFT[-_]?(?!CARDS?\b)[A-Z0-9]{4,}\b', re.IGNORECASE)
 _PRIVATE_CODE_MASK = "[codigo privado]"
+
+
+def mask_private_codes(text):
+    """Tapa cualquier codigo con forma de gift card dentro de un texto."""
+    if not isinstance(text, str) or not text:
+        return text
+    return _PRIVATE_CODE_RE.sub(_PRIVATE_CODE_MASK, text)
 
 
 def is_private_coupon(coupon) -> bool:
@@ -319,3 +339,141 @@ def strip_private_coupons(obj):
                 return json.dumps(strip_private_coupons(parsed), ensure_ascii=False)
         return _PRIVATE_CODE_RE.sub(_PRIVATE_CODE_MASK, obj)
     return obj
+
+
+# --- Cupones vigentes, leidos de Tienda Nube (2026-12) ------------------------
+# `cupones_list` iba por el puente MCP de n8n, y ese servidor ya no existe:
+# devuelve 404 hasta en el saludo inicial (verificado 2026-12-14). La tool
+# devolvia el string de error y el unico cupon activo (MAYORA250, 10% desde
+# $250.000) no le llegaba al modelo. Ahora se lee directo de GET /coupons con el
+# mismo token del catalogo (tiene lectura de cupones).
+#
+# Se le pasan al modelo las CONDICIONES en limpio (descuento, compra minima,
+# vencimiento), no el JSON crudo de la API, para que no tenga que interpretar
+# "min_price": "250000.00".
+
+def _pesos(valor):
+    """'250000.00' -> '$250.000'. None si no hay valor."""
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        return None
+    if n <= 0:
+        return None
+    entero = int(round(n))
+    return "$" + f"{entero:,}".replace(",", ".")
+
+
+def _descuento(c):
+    tipo = (c.get("type") or "").lower()
+    if tipo == "shipping":
+        return "envio gratis"
+    if tipo == "percentage":
+        try:
+            v = float(c.get("value"))
+        except (TypeError, ValueError):
+            return None
+        return ("%d%%" % v) if v == int(v) else ("%s%%" % v)
+    if tipo == "absolute":
+        return _pesos(c.get("value"))
+    return None
+
+
+def public_coupons(coupons, hoy):
+    """Los cupones que el bot puede ofrecer, con sus condiciones en criollo.
+
+    `hoy` es la fecha de Argentina en 'YYYY-MM-DD'. Fuera quedan: los privados
+    (gift cards), los desactivados o borrados, los que todavia no empezaron o ya
+    vencieron, y los que ya agotaron sus usos.
+    """
+    if not isinstance(coupons, list):
+        return []
+    fuera = []
+    for c in coupons:
+        if not isinstance(c, dict) or not c.get("code"):
+            continue
+        if is_private_coupon(c):
+            continue
+        if c.get("valid") is False or c.get("is_deleted") is True:
+            continue
+        inicio = (c.get("start_date") or "")[:10]
+        fin = (c.get("end_date") or "")[:10]
+        if inicio and hoy < inicio:
+            continue
+        if fin and hoy > fin:
+            continue
+        try:
+            if c.get("max_uses") is not None and int(c.get("used") or 0) >= int(c.get("max_uses")):
+                continue
+        except (TypeError, ValueError):
+            pass
+        descuento = _descuento(c)
+        if not descuento:
+            continue
+        cupon = {"codigo": str(c["code"]), "descuento": descuento}
+        minimo = _pesos(c.get("min_price"))
+        if minimo:
+            cupon["compra_minima"] = minimo
+        tope = _pesos(c.get("max_discount_amount"))
+        if tope:
+            cupon["descuento_maximo"] = tope
+        if fin:
+            cupon["vence"] = fin
+        if c.get("first_consumer_purchase"):
+            cupon["solo_primera_compra"] = True
+        if c.get("categories") or c.get("products"):
+            cupon["solo_algunos_productos"] = True
+        if c.get("includes_shipping") and (c.get("type") or "").lower() != "shipping":
+            cupon["incluye_envio"] = True
+        fuera.append(cupon)
+    return fuera
+
+
+# --- Pedidos: solo lo que la clienta necesita (2026-12) ----------------------
+# La tool `orders` devolvia el pedido CRUDO de Tienda Nube: email, telefono,
+# nombre, direcciones de facturacion y envio, y el cupon aplicado. El numero de
+# pedido es correlativo, asi que cualquiera que acierte uno le hacia leer al
+# modelo los datos de otra clienta. Y con las gift cards, el cupon aplicado es
+# un codigo GIFT: el bot lo podia leer en voz alta.
+#
+# La Regla 4 del prompt pide "informa el estado y listo": para eso alcanza con
+# esto. Se arma una lista BLANCA a proposito: un campo nuevo que agregue Tienda
+# Nube no entra solo.
+
+_ESTADO_PEDIDO = {"open": "abierto", "closed": "cerrado", "cancelled": "cancelado"}
+_ESTADO_PAGO = {"pending": "pendiente", "authorized": "autorizado", "paid": "pagado",
+                "abandoned": "abandonado", "refunded": "reembolsado", "voided": "anulado"}
+_ESTADO_ENVIO = {"unpacked": "sin preparar", "unfulfilled": "sin preparar",
+                 "packed": "preparado", "fulfilled": "despachado",
+                 "shipped": "despachado", "delivered": "entregado"}
+
+
+def simplify_order(order):
+    """El estado de un pedido, sin datos personales ni cupones."""
+    if not isinstance(order, dict):
+        return order
+    fuera = {
+        "numero": order.get("number"),
+        "estado": _ESTADO_PEDIDO.get(order.get("status"), order.get("status")),
+        "pago": _ESTADO_PAGO.get(order.get("payment_status"), order.get("payment_status")),
+        "envio": _ESTADO_ENVIO.get(order.get("shipping_status"), order.get("shipping_status")),
+        "metodo_de_envio": order.get("shipping_option"),
+        "codigo_de_seguimiento": order.get("shipping_tracking_number"),
+        "link_de_seguimiento": order.get("shipping_tracking_url"),
+        "fecha": (order.get("created_at") or "")[:10] or None,
+        "productos": [
+            {"nombre": p.get("name"), "cantidad": p.get("quantity")}
+            for p in (order.get("products") or []) if isinstance(p, dict)
+        ] or None,
+        "total": _pesos(order.get("total")),
+    }
+    return {k: v for k, v in fuera.items() if v not in (None, "", [])}
+
+
+def simplify_orders(result, maximo=3):
+    """Aplica simplify_order a lo que devuelva la API (lista, dict o error)."""
+    if isinstance(result, list):
+        return [simplify_order(o) for o in result[:maximo]]
+    if isinstance(result, dict) and ("number" in result or "id" in result):
+        return simplify_order(result)
+    return result

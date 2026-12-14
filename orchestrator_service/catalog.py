@@ -56,6 +56,32 @@ _ALIAS_BUSQUEDA = (
 )
 
 
+# Gift cards (2026-12): los productos se llaman "Gift Card $50.000", asi que
+# "tarjeta de regalo" o "voucher" dan 0 por texto. Ojo con "regalo" SOLO: "un
+# regalo para mi sobrina" es alguien buscando un producto para regalar, no una
+# gift card. Por eso "regalo" solo cuenta acompanado de tarjeta/vale.
+_GIFT_SOLOS = ("gift", "voucher")
+_GIFT_PAREJAS = (("tarjet", "regal"), ("vale", "regal"), ("tarjet", "obsequ"))
+_GIFT_REAL = "Gift Card"
+
+
+def _alias_gift_card(terminos):
+    if not terminos:
+        return None
+    if any(t.startswith(_GIFT_SOLOS) for t in terminos):
+        hallado = True
+    else:
+        hallado = any(any(t.startswith(a) for t in terminos) and
+                      any(t.startswith(b) for t in terminos)
+                      for a, b in _GIFT_PAREJAS)
+    if not hallado:
+        return None
+    # si ya se busco "Gift Card", devolverlo de nuevo no rescata nada
+    if set(query_terms(_GIFT_REAL)) <= set(terminos):
+        return None
+    return _GIFT_REAL
+
+
 def search_term_alias(q):
     """Termino con el que SI se encuentra lo que la clienta pidio, o None.
 
@@ -65,6 +91,9 @@ def search_term_alias(q):
     if not q:
         return None
     terminos = query_terms(q)
+    gift = _alias_gift_card(terminos)
+    if gift:
+        return gift
     for prefijos, real in _ALIAS_BUSQUEDA:
         if any(t.startswith(prefijos) for t in terminos):
             return real if real not in terminos else None

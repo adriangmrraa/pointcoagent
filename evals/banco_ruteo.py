@@ -89,6 +89,16 @@ CASOS = [
     {"id": "deriv/descuento", "q": "me podes hacer un descuento si llevo dos?",
      "espera": {"derivhumano"}, "por_que": "Regla 11: negociar precio deriva"},
 
+    # --- gift cards (2026-12-14) --------------------------------------------
+    # Antes de la linea del diccionario el bot contestaba "no manejamos gift
+    # cards" SIN buscar (5/5): aunque se publicaran, nunca las iba a mostrar.
+    {"id": "gift/tenes", "q": "tenes gift cards?", "espera": BUSCAR,
+     "por_que": "son productos de la tienda: tiene que buscarlas"},
+    {"id": "gift/tarjeta-regalo", "q": "venden tarjetas de regalo?", "espera": BUSCAR,
+     "por_que": "forma en espanol de pedir una gift card"},
+    {"id": "gift/voucher", "q": "tienen voucher de regalo?", "espera": BUSCAR,
+     "por_que": "antes lo derivaba como pedido de descuento"},
+
     # --- control: fuera de catalogo (Regla 8) -------------------------------
     {"id": "fuera-rubro", "q": "tenes zapatillas de tap?", "espera": None,
      "por_que": "Regla 8: fuera del rubro, NO buscar, informar y ofrecer alternativa"},

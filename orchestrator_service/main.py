@@ -70,6 +70,8 @@ from guardrails import (
     detect_internal_leak,
     detect_fit_advice,
     strip_private_coupons,
+    public_coupons,
+    simplify_orders,
     FALLBACK_TEXT,
     TOOL_LEAK_FALLBACK_TEXT,
     TOOL_LEAK_RETRY_HINT,
@@ -977,10 +979,29 @@ async def browse_general_storefront():
 @tool
 async def cupones_list():
     """List active coupons and discounts from Tienda Nube via n8n MCP."""
-    result = await call_mcp_tool("cupones_list", {})
-    # Los cupones de gift card son plata de una clienta: el modelo no los ve.
+    # El docstring de arriba queda IGUAL a proposito aunque ya no use n8n: es lo
+    # que el modelo lee para decidir cuando llamar esta tool, y cambiarlo mueve
+    # el ruteo (ver evals/banco_ruteo.py).
+    #
+    # Antes iba por call_mcp_tool al servidor n8n, que ya no existe (404 hasta en
+    # el saludo, verificado 2026-12-14): la tool devolvia un string de error.
+    # Ahora lee GET /coupons directo de Tienda Nube y le pasa al modelo solo los
+    # cupones publicos vigentes, con sus condiciones. Los de gift card nunca.
+    cache_key = "cupones_publicos"
+    cached = get_cached_tool_for_turn(cache_key)
+    if cached:
+        return cached
+    crudo = await call_tiendanube_api("/coupons", {"per_page": 100})
+    if not isinstance(crudo, list):
+        return crudo                      # error de la API: el prompt ya sabe manejarlo
+    hoy = datetime.utcnow() - timedelta(hours=3)          # Argentina
+    vigentes = public_coupons(crudo, hoy.strftime("%Y-%m-%d"))
+    result = {"cupones_vigentes": vigentes}
+    if not vigentes:
+        result["nota"] = "No hay promociones ni cupones vigentes en este momento."
+    # segunda barrera, por si un cupon privado llegara con otra forma
     result = strip_private_coupons(result)
-    _register_turn_urls(result)
+    set_cached_tool(cache_key, result, ttl=300)
     return result
 
 @tool
@@ -989,7 +1010,11 @@ async def orders(q: str):
     Pass the order ID (without #) to retrieve status and details."""
     clean_q = q.replace("#", "").strip()
     # Using search parameter 'q' as seen in the successful n8n config
-    return await call_tiendanube_api("/orders", {"q": clean_q})
+    crudo = await call_tiendanube_api("/orders", {"q": clean_q})
+    # Al modelo solo le llega el estado del pedido: sin email, telefono,
+    # direcciones ni el cupon aplicado (que con las gift cards es un codigo
+    # GIFT). El numero de pedido es correlativo: cualquiera puede probar uno.
+    return simplify_orders(crudo)
 
 async def resolve_category_id(name: str):
     """Resuelve el id de una categoría real de Tienda Nube por nombre (cacheado 1h)."""
@@ -1235,6 +1260,7 @@ Fecha y hora actual: {current_time}.
 *   **PROTECTORES DE PUNTAS:** protectores de puntas, toppers de puntas, protectores de punta de gel.
 *   **METATARSIANAS:** metatarsianas, almohadillas metatarsianas, pads metatarsianas, gel metatarsianas.
 *   **CINTAS:** cintas, cintas de satén, cintas elásticas, satén ballet ribbons.
+*   **GIFT CARDS:** gift card, giftcard, gift cards, tarjeta de regalo, voucher de regalo, vale de regalo. Son productos de la tienda, NO están fuera del rubro: buscalos con `search_specific_products(q='Gift Card')`. Nunca des ni inventes un código de gift card: el código le llega por mail a quien la compra.
 *   **TOLERANCIA A ERRORES:** Si el término del usuario tiene errores ortográficos menores (ej: "puntaz", "medya punta", "leotardos" con acento), intentá igualmente mapearlo a la categoría más cercana del diccionario. No respondas "no entiendo" si la intención es clara.
 
 ### DESAMBIGUACIÓN OBLIGATORIA

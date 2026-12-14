@@ -71,7 +71,7 @@ El agente tiene una personalidad estricta definida en `sys_template`:
     Una palabra rompe la desambiguacion legitima 6 de 10 veces, y "protectores de punta" sin aclarar muestra la familia equivocada. **Antes de reintentarlo, correr `evals/banco_ruteo.py` y exigir que no baje ningun caso de control.**
   - **Lo que queda:** `"dedales"` y `"spacemakers"` disparan la pregunta de desambiguacion aunque no son ambiguos. Cuesta UN turno, no la venta: la clienta aclara y el rescate le muestra los 7 productos. Se decidio dejarlo asi.
 - `browse_general_storefront`: Ultimo recurso (catalogo general) y para consultas vagas.
-- `cupones_list`: Promociones vigentes.
+- `cupones_list`: Promociones vigentes, leidas de `GET /coupons` (n8n ya no existe). Nunca muestra cupones de gift card.
 - `orders`: Consulta de pedido (ID sin #).
 - `derivhumano`: Derivacion a mail y bloqueo 24h.
 
@@ -106,6 +106,60 @@ Los siguientes terminos son AMBIGUOS y disparan una pregunta de clarificacion an
 - "almohadillas" (sola, sin "para puntas" ni "para dedos")
 
 Terminos que NO son ambiguos y van directo a su categoria: "punteras" o "punteras de gel" -> PUNTERAS; "separadores de dedos" o "protectores de dedos" -> SEPARADORES DE DEDOS; "toppers de puntas" -> PROTECTORES DE PUNTAS.
+
+---
+
+## Gift Cards, Cupones y Pedidos (NUEVO 2026-12-14)
+
+**Regla de negocio:** un codigo de gift card es PLATA de una clienta. Si el bot
+se lo pasa a otra, le estamos regalando su plata. El bot ofrece las gift cards
+como cualquier producto (precio + link de compra) y NUNCA dicta un codigo.
+
+**Estado en la tienda:** categoria "Gift Cards" (id 42619787) y 5 productos
+"Gift Card $50.000 ... $250.000" (ids 388184191, 388184668, 388185089,
+388185413, 388185712), digitales y por ahora **No listados**: el bot no los ve.
+OJO: el link de un producto No listado SE ABRE sin login y tiene boton de compra
+(verificado): una gift card se puede comprar hoy por link directo. La entrega
+del codigo es manual hasta que haya otro sistema.
+
+**Barreras, de adentro hacia afuera** (`evals/banco_giftcards.py` las prueba):
+1. `cupones_list` ahora lee `GET /coupons` de Tienda Nube. Antes iba por el
+   puente MCP de n8n, y **ese servidor ya no existe** (404 hasta en el saludo,
+   verificado 2026-12-14): la tool devolvia un string de error y MAYORA250 no le
+   llegaba al modelo. El docstring de la tool quedo IGUAL a proposito: es lo que
+   el modelo lee para rutear.
+2. `public_coupons()` le pasa al modelo solo cupones publicos vigentes, con sus
+   condiciones en limpio (descuento, compra minima, vencimiento). Afuera: los
+   privados, los vencidos, los que no empezaron, los agotados, los apagados.
+3. `is_private_coupon()`: privado = prefijo **GIFT** o `max_uses == 1`. Hubo
+   tambien "REGALO" y se saco: escondia promos publicas como "REGALO10", que en
+   diciembre es el nombre obvio de una promo de Navidad.
+4. `orders` devuelve `simplify_orders()`: estado, pago, envio, seguimiento,
+   productos y total. **Nada de email, telefono, nombre, direcciones ni cupon
+   aplicado.** Antes devolvia el pedido crudo (15.899 caracteres por pedido) y
+   el numero de pedido es correlativo: cualquiera podia probar uno y leer los
+   datos de otra clienta, y con gift cards, su codigo.
+5. `filter_outbound_messages()` tapa cualquier codigo GIFT en lo que sale por
+   WhatsApp, venga de donde venga. La regex excluye `gift-card` y `gift-cards`:
+   sin eso tapaba el link del producto, justo el que hay que mandar.
+
+**Medido con el modelo real:** con los cupones SIN filtrar, el modelo escribio
+el codigo GIFT de otra clienta en su respuesta (la barrera 5 lo tapo). Con la
+tuberia actual, el modelo ni lo ve.
+
+**Ruteo:** antes, "tenes gift cards?" y "tarjetas de regalo?" se contestaban
+"no manejamos gift cards" SIN buscar (10 de 10): aunque se publicaran, el bot
+nunca las iba a mostrar. Se agrego GIFT CARDS al diccionario de sinonimos del
+prompt. A 10 corridas: gift cards 0/10 -> 10/10 (siempre `q='Gift Card'`), y
+ningun caso de control bajo (desambiguaciones, endurecedor, Regla 8, promos,
+descuentos, bolsos). Respaldo en codigo: `search_term_alias` lleva "tarjeta de
+regalo", "voucher", "vale de regalo" a "Gift Card"; "regalo" SOLO no ("un regalo
+para mi sobrina" busca un producto).
+
+**Antes de pasar los productos a Visible:** que la entrega del codigo este
+resuelta (manual o automatica), correr `evals/banco_giftcards.py`, y si hay una
+automatizacion, una compra de prueba que confirme que el cupon que genera queda
+oculto para el bot (prefijo GIFT o un solo uso).
 
 ---
 
@@ -326,6 +380,7 @@ nombres y telefonos de clientas.
 | `eval_combinaciones.py` | mide si el bot promete combinaciones talle/color que no existen | al tocar variantes o el prompt |
 | `banco_ruteo.py` | 23 casos: a que tool va cada consulta, incluidas las regresiones historicas y las desambiguaciones que SI corresponden | **obligatorio antes de tocar el prompt** |
 | `banco_talles.py` | si inventa talles o consejos de calce; reproduce el reintento del guardia | al tocar talles, variantes o el prompt |
+| `banco_giftcards.py` | ofrece las gift cards con link y no filtra ningun codigo (cupones crudos vs tuberia actual) | antes de publicar gift cards o tocar cupones/pedidos |
 
 Los tres ultimos comparan el prompt de **HEAD** (lo que esta corriendo) contra el
 del working tree, con el prompt y las herramientas leidos del `main.py` real por

@@ -316,3 +316,104 @@ def test_texto_plano_enmascara_el_codigo():
 def test_errores_y_vacios_pasan_igual():
     assert strip_private_coupons("MCP Bridge Exception: timeout") == "MCP Bridge Exception: timeout"
     assert strip_private_coupons([]) == [] and strip_private_coupons(None) is None
+
+
+# --- Gift cards: que el codigo no salga por ningun lado (2026-12-14) ---------
+from guardrails import (mask_private_codes, public_coupons, simplify_order,  # noqa: E402
+                        simplify_orders, filter_outbound_messages as _filtrar)
+
+LINK_GIFT = "https://www.pointecoach.shop/productos/gift-card-50-000-e8mnx/"
+LINK_CATEGORIA = "https://www.pointecoach.shop/gift-cards-91oh1/"
+
+
+def test_promo_publica_regalo_no_se_esconde():
+    # "REGALO" se saco de los prefijos: en diciembre es el nombre obvio de una
+    # promo de Navidad para difundir.
+    assert not is_private_coupon({"code": "REGALO10", "max_uses": None})
+    assert not is_private_coupon({"code": "REGALONAVIDAD", "max_uses": None})
+
+
+def test_el_enmascarado_no_rompe_los_links_de_gift_cards():
+    for texto in (LINK_GIFT, LINK_CATEGORIA, "Te paso las Giftcards!", "gift cards", "GIFT CARD"):
+        assert mask_private_codes(texto) == texto, texto
+
+
+def test_el_enmascarado_tapa_un_codigo():
+    out = mask_private_codes("Tu codigo es GIFTAB12CD, usalo en la web")
+    assert "GIFTAB12CD" not in out and "codigo privado" in out
+
+
+def test_la_salida_tapa_el_codigo_y_deja_el_link():
+    msgs = [{"text": "Gift Card $50.000\n" + LINK_GIFT, "imageUrl": None},
+            {"text": "El codigo de Maria es GIFTZZ99QQ", "imageUrl": None}]
+    kept, _ = _filtrar(msgs, {LINK_GIFT}, "https://www.pointecoach.shop/")
+    unido = " ".join(m["text"] for m in kept)
+    assert LINK_GIFT in unido                     # el link para comprar llega entero
+    assert "GIFTZZ99QQ" not in unido              # el codigo no sale nunca
+
+
+MAYORA250 = {"id": 47057393, "code": "MAYORA250", "type": "percentage", "value": "10.00",
+             "valid": True, "used": 0, "max_uses": None, "start_date": None, "end_date": None,
+             "min_price": "250000.00", "categories": None, "products": None,
+             "first_consumer_purchase": False, "is_deleted": False, "max_discount_amount": None}
+
+
+def test_cupon_real_con_su_condicion():
+    assert public_coupons([MAYORA250], "2026-12-14") == [
+        {"codigo": "MAYORA250", "descuento": "10%", "compra_minima": "$250.000"}]
+
+
+def test_quedan_afuera_los_que_no_se_pueden_usar():
+    base = dict(MAYORA250, min_price=None)
+    fuera = [
+        dict(base, code="VENCIDO", end_date="2026-12-01"),
+        dict(base, code="FUTURO", start_date="2027-01-01"),
+        dict(base, code="AGOTADO", max_uses=5, used=5),
+        dict(base, code="APAGADO", valid=False),
+        dict(base, code="BORRADO", is_deleted=True),
+        dict(base, code="GIFTAB12CD", type="absolute", value="50000.00", max_uses=1),
+    ]
+    assert public_coupons(fuera, "2026-12-14") == []
+
+
+def test_vence_hoy_todavia_vale_y_otros_tipos():
+    base = dict(MAYORA250, min_price=None)
+    out = public_coupons([dict(base, code="ULTIMODIA", end_date="2026-12-14"),
+                          dict(base, code="ENVIO", type="shipping", value="0"),
+                          dict(base, code="MENOS5MIL", type="absolute", value="5000.00")],
+                         "2026-12-14")
+    assert [c["codigo"] for c in out] == ["ULTIMODIA", "ENVIO", "MENOS5MIL"]
+    assert out[0]["vence"] == "2026-12-14"
+    assert out[1]["descuento"] == "envio gratis" and out[2]["descuento"] == "$5.000"
+
+
+def test_entrada_rota_de_cupones():
+    for basura in (None, "Error HTTP 500", {}, [None, 3, {"sin": "code"}]):
+        assert public_coupons(basura, "2026-12-14") == []
+
+
+PEDIDO = {"id": 9, "number": 133, "status": "open", "payment_status": "paid",
+          "shipping_status": "fulfilled", "shipping_option": "Punto de retiro",
+          "shipping_tracking_number": "TN123", "shipping_tracking_url": "https://seguimiento/x",
+          "created_at": "2026-12-11T10:00:00+0000", "total": "48269.00",
+          "products": [{"name": "Gift Card $50.000", "quantity": 1}],
+          "contact_email": "clienta@mail.com", "contact_phone": "+5493430000000",
+          "contact_name": "Maria Perez", "billing_address": "Calle 123",
+          "shipping_address": {"address": "Calle 123"}, "customer": {"email": "clienta@mail.com"},
+          "coupon": [{"code": "GIFTAB12CD", "value": "50000.00"}], "coupon_id": 77,
+          "discount_coupon": "50000.00", "note": "dejar en porteria"}
+
+
+def test_el_pedido_no_trae_datos_personales_ni_cupones():
+    s = simplify_order(PEDIDO)
+    volcado = _json.dumps(s)
+    for prohibido in ("clienta@mail.com", "+5493430000000", "Maria Perez", "Calle 123",
+                      "GIFTAB12CD", "porteria"):
+        assert prohibido not in volcado, prohibido
+    assert s["numero"] == 133 and s["pago"] == "pagado" and s["envio"] == "despachado"
+    assert s["link_de_seguimiento"] == "https://seguimiento/x" and s["total"] == "$48.269"
+
+
+def test_pedidos_errores_pasan_y_lista_se_corta():
+    assert simplify_orders("Error HTTP 404: Not found") == "Error HTTP 404: Not found"
+    assert len(simplify_orders([PEDIDO] * 10)) == 3
