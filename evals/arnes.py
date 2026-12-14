@@ -52,14 +52,19 @@ def exigir_key():
 
 # --- el main.py de produccion y el del working tree -------------------------
 
-def main_de_head():
-    """Copia del main.py que está corriendo, para comparar contra."""
+def main_de_head(ref="HEAD"):
+    """Copia del main.py de `ref` (por defecto HEAD), para comparar contra.
+
+    OJO: si ya commiteaste el cambio que estas midiendo, HEAD lo contiene y el
+    banco compara el prompt nuevo contra si mismo. Pasale el commit que esta
+    en produccion (`--base <commit>`).
+    """
     DATOS.mkdir(exist_ok=True)
     destino = DATOS / "_main_head.py"
-    r = subprocess.run(["git", "show", "HEAD:orchestrator_service/main.py"],
+    r = subprocess.run(["git", "show", ref + ":orchestrator_service/main.py"],
                        cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
     if not r.stdout:
-        sys.exit("No pude leer el main.py de HEAD: " + (r.stderr or "")[:200])
+        sys.exit("No pude leer el main.py de %s: %s" % (ref, (r.stderr or "")[:200]))
     io.open(destino, "w", encoding="utf-8").write(r.stdout)
     return destino
 

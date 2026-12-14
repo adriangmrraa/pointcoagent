@@ -109,15 +109,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--corridas", type=int, default=2)
     ap.add_argument("--solo", default="")
+    ap.add_argument("--base", default="HEAD",
+                    help="commit contra el que comparar (el que esta en produccion)")
     args = ap.parse_args()
     arnes.exigir_key()
 
     casos = [c for c in CASOS if args.solo in c["id"]]
-    viejo = arnes.plantilla(arnes.main_de_head())
+    viejo = arnes.plantilla(arnes.main_de_head(args.base))
     nuevo = arnes.plantilla()
     tools_viejas = arnes.herramientas(arnes.DATOS / "_main_head.py")
     tools_nuevas = arnes.herramientas()
-    print("HEAD  : prompt %d chars, %d tools" % (len(viejo), len(tools_viejas)))
+    print("BASE (%s): prompt %d chars, %d tools" % (args.base, len(viejo), len(tools_viejas)))
     print("AHORA : prompt %d chars, %d tools" % (len(nuevo), len(tools_nuevas)))
     if len(casos) < len(CASOS):
         print("(filtrado: %d de %d casos)" % (len(casos), len(CASOS)))
