@@ -138,7 +138,11 @@ del codigo es manual hasta que haya otro sistema.
    productos y total. **Nada de email, telefono, nombre, direcciones ni cupon
    aplicado.** Antes devolvia el pedido crudo (15.899 caracteres por pedido) y
    el numero de pedido es correlativo: cualquiera podia probar uno y leer los
-   datos de otra clienta, y con gift cards, su codigo.
+   datos de otra clienta, y con gift cards, su codigo. Y **solo por numero
+   exacto**: el `q` de Tienda Nube busca tambien por texto (`q="a"` devolvio 9
+   pedidos de otras clientas). Si la clienta da un nombre, el bot le pide el
+   numero; si el numero no existe, lo dice (Tienda Nube contesta 404, que antes
+   llegaba al modelo como error).
 5. `filter_outbound_messages()` tapa cualquier codigo GIFT en lo que sale por
    WhatsApp, venga de donde venga. La regex excluye `gift-card` y `gift-cards`:
    sin eso tapaba el link del producto, justo el que hay que mandar.

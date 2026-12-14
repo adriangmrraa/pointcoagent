@@ -1009,8 +1009,20 @@ async def orders(q: str):
     """Search for order information directly in Tienda Nube API.
     Pass the order ID (without #) to retrieve status and details."""
     clean_q = q.replace("#", "").strip()
-    # Using search parameter 'q' as seen in the successful n8n config
+    # SOLO por numero exacto. El parametro q de Tienda Nube busca tambien por
+    # texto: q="a" devolvio 9 pedidos de otras clientas (medido 2026-12-14).
+    # Con un nombre o una letra, el bot le leia pedidos ajenos a cualquiera.
+    if not clean_q.isdigit():
+        return ("Para consultar un pedido necesito su NUMERO (esta en el mail de "
+                "confirmacion de la compra). Pediselo a la clienta.")
     crudo = await call_tiendanube_api("/orders", {"q": clean_q})
+    if isinstance(crudo, str) and crudo.startswith("Error HTTP 404"):
+        # Tienda Nube contesta 404 cuando no hay resultados: no es una falla.
+        return "No hay ningun pedido con el numero %s." % clean_q
+    if isinstance(crudo, list):
+        crudo = [o for o in crudo if isinstance(o, dict) and str(o.get("number")) == clean_q]
+        if not crudo:
+            return "No hay ningun pedido con el numero %s." % clean_q
     # Al modelo solo le llega el estado del pedido: sin email, telefono,
     # direcciones ni el cupon aplicado (que con las gift cards es un codigo
     # GIFT). El numero de pedido es correlativo: cualquiera puede probar uno.

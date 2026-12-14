@@ -233,3 +233,11 @@ def test_orders_no_le_pasa_el_pedido_crudo_al_modelo():
     f = _funcion("orders")
     assert _lineas_llamando(f, "simplify_orders"), \
         "orders devuelve el pedido crudo: datos personales y cupon aplicado"
+
+
+def test_orders_solo_acepta_numero_exacto():
+    # q="a" devolvio 9 pedidos de otras clientas: Tienda Nube busca por texto.
+    f = _funcion("orders")
+    src = ast.unparse(f)
+    assert "isdigit" in src, "orders acepta texto: busca pedidos ajenos por nombre"
+    assert "number" in src, "orders no filtra por numero exacto"
