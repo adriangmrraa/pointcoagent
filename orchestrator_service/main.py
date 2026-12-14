@@ -69,6 +69,7 @@ from guardrails import (
     filter_outbound_messages,
     detect_internal_leak,
     detect_fit_advice,
+    strip_private_coupons,
     FALLBACK_TEXT,
     TOOL_LEAK_FALLBACK_TEXT,
     TOOL_LEAK_RETRY_HINT,
@@ -977,6 +978,8 @@ async def browse_general_storefront():
 async def cupones_list():
     """List active coupons and discounts from Tienda Nube via n8n MCP."""
     result = await call_mcp_tool("cupones_list", {})
+    # Los cupones de gift card son plata de una clienta: el modelo no los ve.
+    result = strip_private_coupons(result)
     _register_turn_urls(result)
     return result
 

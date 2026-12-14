@@ -268,3 +268,51 @@ def test_detecta_en_el_segundo_mensaje_de_la_secuencia():
     salida = {"messages": [{"text": "Hola! Mirá lo que encontré."},
                            {"text": "Para puntas te conviene pedir un número más."}]}
     assert detect_fit_advice(salida)
+
+
+# --- Cupones privados (gift cards) -------------------------------------------
+import json as _json
+from guardrails import is_private_coupon, strip_private_coupons
+
+PROMO = {"id": 1, "code": "PRIMERACOMPRA", "type": "percentage", "value": "10.00", "max_uses": None, "valid": True}
+GIFT = {"id": 2, "code": "GIFTA1B2C3", "type": "absolute", "value": "100000.00", "max_uses": 1, "valid": True}
+GIFT_SIN_LIMITE = {"id": 3, "code": "giftZ9Y8X7", "type": "absolute", "value": "50000.00", "max_uses": None}
+UN_USO = {"id": 4, "code": "MARIA2026", "type": "absolute", "value": "200000.00", "max_uses": "1"}
+
+
+def test_promo_publica_no_es_privada():
+    assert not is_private_coupon(PROMO)
+
+
+def test_gift_card_es_privada_por_prefijo_y_por_un_solo_uso():
+    assert is_private_coupon(GIFT)
+    assert is_private_coupon(GIFT_SIN_LIMITE)   # prefijo, aunque no tenga limite
+    assert is_private_coupon(UN_USO)            # un solo uso, aunque no diga GIFT
+
+
+def test_lista_plana_conserva_solo_la_promo():
+    assert strip_private_coupons([PROMO, GIFT, GIFT_SIN_LIMITE, UN_USO]) == [PROMO]
+
+
+def test_forma_mcp_con_json_embebido_en_texto():
+    crudo = {"content": [{"type": "text", "text": _json.dumps([PROMO, GIFT, UN_USO])}]}
+    limpio = strip_private_coupons(crudo)
+    texto = limpio["content"][0]["text"]
+    assert _json.loads(texto) == [PROMO]
+    assert "GIFTA1B2C3" not in texto and "MARIA2026" not in texto
+
+
+def test_un_item_de_texto_por_cupon():
+    crudo = {"content": [{"type": "text", "text": _json.dumps(PROMO)}, {"type": "text", "text": _json.dumps(GIFT)}]}
+    volcado = _json.dumps(strip_private_coupons(crudo))
+    assert "PRIMERACOMPRA" in volcado and "GIFTA1B2C3" not in volcado
+
+
+def test_texto_plano_enmascara_el_codigo():
+    out = strip_private_coupons("Cupones: PRIMERACOMPRA 10% y GIFTA1B2C3 por $100000")
+    assert "GIFTA1B2C3" not in out and "PRIMERACOMPRA" in out
+
+
+def test_errores_y_vacios_pasan_igual():
+    assert strip_private_coupons("MCP Bridge Exception: timeout") == "MCP Bridge Exception: timeout"
+    assert strip_private_coupons([]) == [] and strip_private_coupons(None) is None

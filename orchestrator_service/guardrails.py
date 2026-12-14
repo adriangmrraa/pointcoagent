@@ -261,3 +261,61 @@ def detect_fit_advice(output):
             inicio = max(0, m.start() - 30)
             return t[inicio:m.end() + 30].strip()
     return None
+
+
+# --- Cupones privados (gift cards) -------------------------------------------
+# Regla de negocio (2026-12): un cupon de gift card es PLATA de una clienta
+# puntual. La tool `cupones_list` trae todos los cupones activos de la tienda;
+# si el modelo ve un codigo de gift card se lo puede dictar a cualquiera que
+# pregunte por promos. Se sacan ANTES de que el modelo los vea: lo que el modelo
+# no recibe, no lo puede filtrar ni con el prompt roto.
+#
+# Se considera privado un cupon si:
+#   - su codigo empieza con un prefijo de regalo (la automatizacion de gift
+#     cards de Tienda Nube usa "GIFT" + 6 caracteres), o
+#   - admite UN solo uso en total (max_uses == 1): un codigo de un solo uso es
+#     personal por definicion, nunca una promo para difundir.
+PRIVATE_COUPON_PREFIXES = ("GIFT", "REGALO")
+_PRIVATE_CODE_RE = re.compile(r'\b(?:GIFT|REGALO)[-_]?[A-Z0-9]{4,}\b', re.IGNORECASE)
+_PRIVATE_CODE_MASK = "[codigo privado]"
+
+
+def is_private_coupon(coupon) -> bool:
+    """True si el dict es un cupon que el bot nunca debe mostrar."""
+    if not isinstance(coupon, dict) or "code" not in coupon:
+        return False
+    code = str(coupon.get("code") or "").strip().upper()
+    if code.startswith(PRIVATE_COUPON_PREFIXES):
+        return True
+    try:
+        return int(coupon.get("max_uses")) == 1
+    except (TypeError, ValueError):
+        return False
+
+
+def strip_private_coupons(obj):
+    """Devuelve `obj` sin los cupones privados, en cualquier forma que llegue.
+
+    El puente MCP de n8n puede devolver una lista, un dict que la envuelve
+    (`{"content": [{"type": "text", "text": "<json>"}]}`) o texto plano. Se
+    recorre todo; el JSON embebido en strings se abre, se filtra y se vuelve a
+    cerrar. Si un string no es JSON, se enmascara cualquier codigo con forma de
+    gift card: ante la duda, no se muestra.
+    """
+    if isinstance(obj, list):
+        return [strip_private_coupons(x) for x in obj if not is_private_coupon(x)]
+    if isinstance(obj, dict):
+        return {k: strip_private_coupons(v) for k, v in obj.items()}
+    if isinstance(obj, str):
+        s = obj.strip()
+        if s[:1] in ("[", "{"):
+            try:
+                parsed = json.loads(s)
+            except (ValueError, TypeError):
+                parsed = None
+            if isinstance(parsed, dict) and is_private_coupon(parsed):
+                return "[]"
+            if isinstance(parsed, (list, dict)):
+                return json.dumps(strip_private_coupons(parsed), ensure_ascii=False)
+        return _PRIVATE_CODE_RE.sub(_PRIVATE_CODE_MASK, obj)
+    return obj
