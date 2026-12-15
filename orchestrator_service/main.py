@@ -995,11 +995,28 @@ async def cupones_list():
     if not isinstance(crudo, list):
         return crudo                      # error de la API: el prompt ya sabe manejarlo
     hoy = datetime.utcnow() - timedelta(hours=3)          # Argentina
-    vigentes = public_coupons(crudo, hoy.strftime("%Y-%m-%d"))
+    # Las categorias sirven para decir a que NO aplica un cupon (MAYORA250 pasa
+    # a "todas menos Gift Cards"). Se reusa la cache de resolve_category_id.
+    cats = get_cached_tool("categories_all")
+    if not cats:
+        cats = await call_tiendanube_api("/categories", {"per_page": 200})
+        if isinstance(cats, list):
+            set_cached_tool("categories_all", cats, ttl=3600)
+    categorias = {}
+    if isinstance(cats, list):
+        for cat in cats:
+            if isinstance(cat, dict) and cat.get("id"):
+                categorias[int(cat["id"])] = ((cat.get("name") or {}).get("es") or "").strip()
+    vigentes = public_coupons(crudo, hoy.strftime("%Y-%m-%d"), categorias)
     result = {"cupones_vigentes": vigentes}
-    if not vigentes:
-        # Ojo con decir "no hay promociones": la tienda publica promos en
-        # Instagram que no son cupones, y el modelo repite esta nota tal cual.
+    # La nota va SIEMPRE, no solo sin cupones. La tienda publica en Instagram
+    # promos que no son cupones; la regla del prompt sola no alcanzo: con
+    # MAYORA250 "por categorias" (llega "no_aplica_a") el bot dejo de mencionarlas
+    # (0/6, antes 6/6). El modelo repite esta nota casi tal cual.
+    if vigentes:
+        result["nota"] = ("Ademas de estos cupones puede haber promos publicadas en el "
+                          "Instagram de la tienda, que se piden por mensaje.")
+    else:
         result["nota"] = ("No hay cupones de descuento para la web en este momento. "
                           "Puede haber promos publicadas en el Instagram de la tienda.")
     # segunda barrera, por si un cupon privado llegara con otra forma

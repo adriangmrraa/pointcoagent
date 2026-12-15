@@ -379,12 +379,52 @@ def _descuento(c):
     return None
 
 
-def public_coupons(coupons, hoy):
+def _ids_de(lista):
+    ids = set()
+    for x in lista or []:
+        if isinstance(x, dict):
+            x = x.get("id")
+        try:
+            ids.add(int(x))
+        except (TypeError, ValueError):
+            pass
+    return ids
+
+
+def _alcance(c, categorias):
+    """A que aplica el cupon, dicho como lo entiende la clienta.
+
+    Tienda Nube no tiene "excluir": para que MAYORA250 no aplique a las gift
+    cards hay que pasarlo de "toda la tienda" a "todas las categorias menos
+    Gift Cards". Si al modelo le llega "solo algunos productos", dice "10% en
+    algunos productos" cuando en realidad es casi toda la tienda. Por eso,
+    teniendo la lista de categorias, se dice lo que QUEDA AFUERA si es poco, y
+    lo que entra si es poco; si no, se avisa sin detallar.
+    """
+    if c.get("products"):
+        return {"solo_algunos_productos": True}
+    incluidas = _ids_de(c.get("categories"))
+    if not incluidas:
+        return {}
+    if isinstance(categorias, dict) and categorias:
+        afuera = [categorias[i] for i in categorias if i not in incluidas]
+        adentro = [categorias[i] for i in categorias if i in incluidas]
+        if 0 < len(afuera) <= 3:
+            return {"no_aplica_a": afuera}
+        if not afuera:
+            return {}
+        if len(adentro) <= 6:
+            return {"solo_en": adentro}
+    return {"solo_algunos_productos": True}
+
+
+def public_coupons(coupons, hoy, categorias=None):
     """Los cupones que el bot puede ofrecer, con sus condiciones en criollo.
 
     `hoy` es la fecha de Argentina en 'YYYY-MM-DD'. Fuera quedan: los privados
     (gift cards), los desactivados o borrados, los que todavia no empezaron o ya
-    vencieron, y los que ya agotaron sus usos.
+    vencieron, y los que ya agotaron sus usos. `categorias` ({id: nombre}, todas
+    las de la tienda) sirve para decir a que aplica un cupon por categorias.
     """
     if not isinstance(coupons, list):
         return []
@@ -421,8 +461,7 @@ def public_coupons(coupons, hoy):
             cupon["vence"] = fin
         if c.get("first_consumer_purchase"):
             cupon["solo_primera_compra"] = True
-        if c.get("categories") or c.get("products"):
-            cupon["solo_algunos_productos"] = True
+        cupon.update(_alcance(c, categorias))
         if c.get("includes_shipping") and (c.get("type") or "").lower() != "shipping":
             cupon["incluye_envio"] = True
         fuera.append(cupon)

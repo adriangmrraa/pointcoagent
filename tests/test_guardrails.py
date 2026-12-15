@@ -417,3 +417,48 @@ def test_el_pedido_no_trae_datos_personales_ni_cupones():
 def test_pedidos_errores_pasan_y_lista_se_corta():
     assert simplify_orders("Error HTTP 404: Not found") == "Error HTTP 404: Not found"
     assert len(simplify_orders([PEDIDO] * 10)) == 3
+
+
+# --- alcance de un cupon por categorias (2026-12-15) --------------------------
+# Para que MAYORA250 no aplique a las gift cards, se pasa de "toda la tienda" a
+# "todas las categorias menos Gift Cards" (Tienda Nube no tiene excluir). El
+# modelo no puede recibir "solo algunos productos": diria "10% en algunos
+# productos" cuando es casi toda la tienda.
+
+CATS = {1: "Leotardos", 2: "Medias", 3: "Puntas", 4: "Accesorios", 5: "Bolsos",
+        6: "Media punta", 7: "Marcas", 42619787: "Gift Cards"}
+
+
+def _con(categories):
+    return dict(MAYORA250, categories=categories)
+
+
+def test_todo_menos_gift_cards_dice_a_que_no_aplica():
+    out = public_coupons([_con([{"id": i} for i in CATS if i != 42619787])], "2026-12-15", CATS)
+    assert out[0].get("no_aplica_a") == ["Gift Cards"]
+    assert "solo_algunos_productos" not in out[0]
+
+
+def test_ids_sueltos_tambien_valen():
+    out = public_coupons([_con([i for i in CATS if i != 42619787])], "2026-12-15", CATS)
+    assert out[0].get("no_aplica_a") == ["Gift Cards"]
+
+
+def test_pocas_categorias_dice_en_cuales():
+    out = public_coupons([_con([1, 2])], "2026-12-15", CATS)
+    assert out[0].get("solo_en") == ["Leotardos", "Medias"]
+
+
+def test_todas_las_categorias_es_toda_la_tienda():
+    out = public_coupons([_con(list(CATS))], "2026-12-15", CATS)
+    assert not {"no_aplica_a", "solo_en", "solo_algunos_productos"} & set(out[0])
+
+
+def test_sin_lista_de_categorias_avisa_sin_detallar():
+    out = public_coupons([_con([1, 2])], "2026-12-15")
+    assert out[0].get("solo_algunos_productos") is True
+
+
+def test_cupon_por_productos_avisa_sin_detallar():
+    out = public_coupons([dict(MAYORA250, products=[{"id": 9}])], "2026-12-15", CATS)
+    assert out[0].get("solo_algunos_productos") is True

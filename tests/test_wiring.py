@@ -241,3 +241,10 @@ def test_orders_solo_acepta_numero_exacto():
     src = ast.unparse(f)
     assert "isdigit" in src, "orders acepta texto: busca pedidos ajenos por nombre"
     assert "number" in src, "orders no filtra por numero exacto"
+
+
+def test_cupones_list_siempre_avisa_de_las_promos_de_instagram():
+    # La regla del prompt sola no alcanzo: con MAYORA250 por categorias el bot
+    # dejo de mencionar las promos de Instagram (0/6). La nota va siempre.
+    src = ast.unparse(_funcion("cupones_list"))
+    assert src.count("Instagram") >= 2, "cupones_list ya no avisa de las promos de Instagram"

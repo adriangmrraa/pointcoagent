@@ -188,6 +188,20 @@ Medido: combo 0/10 -> 10/10 (deriva); "hay promos?" 0/4 -> 3/4 y 4/4; sin
 cupones 4/4. Ningun control de ruteo bajo (10 corridas). No inventa el usuario
 de Instagram.
 
+**La nota de `cupones_list` va SIEMPRE** ("ademas de estos cupones puede haber
+promos en el Instagram..."), no solo sin cupones. Con la regla del prompt sola,
+al pasar MAYORA250 a "todas las categorias menos Gift Cards" el bot dejo de
+mencionar Instagram ante "tienen alguna promo?" (0/6, antes 6/6): la aclaracion
+"no aplica a Gift Cards" ocupaba ese lugar. Con la nota: 6/6 en los dos casos.
+
+**Cupon por categorias:** Tienda Nube no tiene "excluir", asi que para sacar las
+gift cards de MAYORA250 el cupon pasa a "todas las categorias menos Gift
+Cards". `public_coupons()` recibe la lista de categorias y le dice al modelo
+`no_aplica_a: ["Gift Cards"]`, no "solo algunos productos" (que haria decir
+"10% en algunos productos" siendo casi toda la tienda). Ojo: una categoria
+NUEVA (combos, promos) no entra sola en el cupon; hay que agregarla a mano, y
+el bot va a decir que no aplica a ella.
+
 **La solucion de fondo es que las promos existan en la tienda** como productos
 (categoria de combos): asi el bot las encuentra solo, con precio y link, y se
 pueden comprar en la web. Lo decide la duena.
