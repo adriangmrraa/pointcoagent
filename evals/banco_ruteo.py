@@ -99,6 +99,20 @@ CASOS = [
     {"id": "gift/voucher", "q": "tienen voucher de regalo?", "espera": BUSCAR,
      "por_que": "antes lo derivaba como pedido de descuento"},
 
+    # --- promos publicadas en Instagram (2026-12-14) -------------------------
+    # La duena publica promos y combos en Instagram que se piden por mensaje y
+    # NO estan en cupones ni en el catalogo. El bot no las conoce: tiene que
+    # derivar, nunca buscar los productos sueltos (los mostraria a precio
+    # normal) ni decir que no existen.
+    {"id": "promo-ig/numero", "q": "hola! quiero la promo 2 de navidad",
+     "espera": {"derivhumano", "cupones_list"},
+     "por_que": "promo de Instagram: no la conoce, deriva (o mira cupones y deriva)"},
+    {"id": "promo-ig/combo", "q": "vi en instagram la promo de media punta + medias convertibles, la tienen?",
+     "espera": {"derivhumano", "cupones_list"},
+     "por_que": "antes buscaba los productos sueltos y los iba a mostrar a precio normal"},
+    {"id": "promo-ig/precio", "q": "cuanto sale la promo de los 4 productos?",
+     "espera": {"derivhumano", "cupones_list"}, "por_que": "precio de una promo de redes"},
+
     # --- control: fuera de catalogo (Regla 8) -------------------------------
     {"id": "fuera-rubro", "q": "tenes zapatillas de tap?", "espera": None,
      "por_que": "Regla 8: fuera del rubro, NO buscar, informar y ofrecer alternativa"},

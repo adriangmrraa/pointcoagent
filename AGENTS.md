@@ -167,6 +167,33 @@ oculto para el bot (prefijo GIFT o un solo uso).
 
 ---
 
+## Promos de Instagram (NUEVO 2026-12-14)
+
+La duena publica en Instagram promos y combos que se piden por mensaje y NO
+estan ni en cupones ni en el catalogo (caso real: 4 promos de Navidad, ej.
+"Promo 2 $67.000 Bolsa de Red + Punteras"). El bot no las conoce. Antes:
+- "tienen promos de navidad?" -> "Tenemos UNA promo vigente: MAYORA250" (0/4
+  mencionaba que podia haber otras): contradecia el post.
+- "vi en instagram la promo de media punta + medias" -> buscaba los productos
+  SUELTOS (0/10 derivaba): los iba a mostrar a precio normal.
+
+Regla nueva en el prompt (dentro de Regla 11, junto a DESCUENTOS): promo o
+combo de Instagram -> `derivhumano`, sin buscar productos sueltos, sin negar
+que exista y sin inventar contenido ni precio; ante "hay promos?", contar las
+de `cupones_list` y aclarar que puede haber otras en el Instagram. La nota de
+`cupones_list` sin cupones tambien dice eso: antes decia "No hay promociones",
+y el modelo la repetia tal cual.
+
+Medido: combo 0/10 -> 10/10 (deriva); "hay promos?" 0/4 -> 3/4 y 4/4; sin
+cupones 4/4. Ningun control de ruteo bajo (10 corridas). No inventa el usuario
+de Instagram.
+
+**La solucion de fondo es que las promos existan en la tienda** como productos
+(categoria de combos): asi el bot las encuentra solo, con precio y link, y se
+pueden comprar en la web. Lo decide la duena.
+
+---
+
 ## Consejos de Calce y Talles Inventados (NUEVO 2026-11, CORREGIDO 2026-11-20)
 
 El bot NO sabe como le va a calzar una zapatilla: depende del pie. Si inventa

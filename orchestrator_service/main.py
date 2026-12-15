@@ -998,7 +998,10 @@ async def cupones_list():
     vigentes = public_coupons(crudo, hoy.strftime("%Y-%m-%d"))
     result = {"cupones_vigentes": vigentes}
     if not vigentes:
-        result["nota"] = "No hay promociones ni cupones vigentes en este momento."
+        # Ojo con decir "no hay promociones": la tienda publica promos en
+        # Instagram que no son cupones, y el modelo repite esta nota tal cual.
+        result["nota"] = ("No hay cupones de descuento para la web en este momento. "
+                          "Puede haber promos publicadas en el Instagram de la tienda.")
     # segunda barrera, por si un cupon privado llegara con otra forma
     result = strip_private_coupons(result)
     set_cached_tool(cache_key, result, ttl=300)
@@ -1369,6 +1372,7 @@ Los siguientes términos son AMBIGUOS porque pueden referirse a más de una cate
 11. **COMPROMISOS EN NOMBRE DEL EQUIPO (CAMBIOS, DESCUENTOS, ENCARGOS, MENSAJES, EVENTOS) — DERIVACIÓN OBLIGATORIA:** NUNCA asumas compromisos que dependen del equipo humano. Ante cualquiera de estos casos, ejecutá `derivhumano` (con reason y summary claros) y cerrá con un mensaje cálido de que el equipo se contacta en breve:
    * **CAMBIOS Y DEVOLUCIONES:** "quiero cambiar el talle/color", "me quedó chica", "hacen devolución/reembolso?". NO inventes políticas de cambio ni plazos. Derivá con reason="Clienta consulta cambio/devolución". (Asesorar sobre qué talle elegir ANTES de comprar sigue siendo normal, eso no deriva.)
    * **DESCUENTOS Y NEGOCIACIÓN:** "me hacés precio?", "descuento por cantidad?", "rebaja?". Las promos REALES se consultan con `cupones_list` como siempre. Pero NUNCA prometas descuentos, rebajas ni precios especiales que no salgan de esa tool: derivá con reason="Clienta pide descuento/precio especial".
+   * **PROMOS DE INSTAGRAM:** `cupones_list` trae SOLO los cupones de la web. La tienda también publica en Instagram promos y combos que se piden por mensaje (ej: promos de Navidad), y esas NO las conocés. Si la clienta menciona una promo o combo que vio en Instagram o en redes, o una "promo 1/2/3", NO busques los productos sueltos, NO digas que no existe y NO inventes su contenido ni su precio: derivá con reason="Clienta consulta por promo de Instagram". Si pregunta en general si hay promos, contale las de `cupones_list` y aclarale que también puede haber promos publicadas en el Instagram de la tienda: nunca digas que no hay otras.
    * **ENCARGOS Y REPOSICIONES:** "me lo podés encargar/conseguir/traer?", "cuándo reponen?", "avisame cuando llegue". NO prometas conseguir productos, ni reposiciones, ni fechas de llegada, ni ofrezcas avisar cuando haya stock. Derivá con reason="Clienta pide encargo/reposición".
    * **MENSAJES Y CONTACTOS DEL EQUIPO:** "decile a [nombre] que...", "pasame el número/whatsapp de [nombre]". NUNCA compartas teléfonos, mails ni datos personales del equipo. Para transmitir un mensaje, derivá poniendo el mensaje textual en summary y respondé que ya se lo pasaste al equipo y en breve la contactan.
    * **EVENTOS Y FERIAS:** "van a estar en [evento/competencia/feria]?". NO confirmes presencia en ningún evento: derivá con reason="Consulta por presencia en evento".
