@@ -646,3 +646,42 @@ def test_sin_combos_no_cambia_nada():
     prods = [{"id": 1}, {"id": 2}]
     assert separar_combos(prods, set()) == (prods, [])
     assert separar_combos("Error HTTP 500", {1}) == ("Error HTTP 500", [])
+
+
+# --- kits de Tienda Nube (2026-12-16) -------------------------------------------
+# El kit viene con UNA variante sin valores y stock=None ("infinito"); el stock
+# real sale de los componentes y la API lo trae en has_stock.
+from catalog import kit_variants_text  # noqa: E402
+
+KIT = {"id": 388646721, "is_kit": True, "has_stock": True, "published": True,
+       "variants": [{"stock": None, "values": [], "price": "74000.00"}],
+       "components": [{"name": {"es": "Bolsa de Malla MESH BAGS"}, "quantity": 1},
+                      {"name": {"es": "Punteras Ouch Pouch"}, "quantity": 1}]}
+
+
+def test_kit_sin_stock_en_componentes_no_se_ofrece():
+    assert is_product_available(KIT)
+    assert not is_product_available(dict(KIT, has_stock=False))
+
+
+def test_has_stock_no_afecta_a_productos_comunes():
+    # Solo los kits miran has_stock: el resto sigue decidiendo por sus variantes.
+    comun = {"published": True, "has_stock": False, "variants": [{"stock": 3}]}
+    assert is_product_available(comun)
+
+
+def test_kit_dice_que_trae_y_que_se_elige_en_la_web():
+    t = kit_variants_text(KIT)
+    assert "Bolsa de Malla MESH BAGS" in t and "Punteras Ouch Pouch" in t
+    assert "se eligen en la web" in t
+    assert "nica presentaci" not in t
+
+
+def test_kit_con_cantidad():
+    k = dict(KIT, components=[{"name": {"es": "Punteras"}, "quantity": 2}])
+    assert kit_variants_text(k).startswith("Trae: 2 x Punteras")
+
+
+def test_no_kit_no_tiene_texto_de_kit():
+    assert kit_variants_text({"variants": [{"stock": 1}]}) == ""
+    assert kit_variants_text(None) == ""

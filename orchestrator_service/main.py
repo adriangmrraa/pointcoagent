@@ -65,6 +65,7 @@ from catalog import (
     rank_widened_results,
     pide_combo,
     separar_combos,
+    kit_variants_text,
 )
 from guardrails import (
     collect_urls,
@@ -669,6 +670,10 @@ def simplify_product(p):
         # talle/color agotado NI una combinacion que no existe (ver
         # variant_availability_text en catalog.py).
         variant_details = variant_availability_text(p)
+        # Un kit trae una sola variante vacia: sin esto diria "Unica
+        # presentacion", y en la web la clienta elige talle y color de cada parte.
+        if p.get("is_kit"):
+            variant_details = kit_variants_text(p)
 
     # Extract first image URL
     image_url = None
@@ -889,6 +894,52 @@ async def _apartar_combos(productos, q):
     return sueltos, combos
 
 
+async def _combos_de_categoria(q: str = ""):
+    """Los combos disponibles, traidos de la CATEGORIA, no de la busqueda de texto.
+
+    Los combos se arman como KITS de Tienda Nube, y los kits NO entran en la
+    busqueda por texto: medido 2026-12-16, un kit no aparecio ni buscando el
+    nombre exacto de sus componentes 29 minutos despues de creado, mientras que
+    los productos comunes aparecian en minutos. Solo se ven listando la
+    categoria. Si la busqueda dice un numero ("Promo 2"), ese combo va primero.
+    """
+    cid = await _categoria_combos()
+    if not cid:
+        return []
+    cached = get_cached_tool_for_turn("combos_categoria")
+    if cached is None:
+        cached = await call_tiendanube_api("/products", {"category_id": cid, "per_page": 20})
+        if not isinstance(cached, list):
+            return []
+        set_cached_tool("combos_categoria", cached, ttl=120)
+    combos = [c for c in cached if isinstance(c, dict)]
+    numero = re.search(r"\b(\d{1,2})\b", q or "")
+    if numero:
+        n = numero.group(1)
+        patron = re.compile(r"(?i)\b(promo|combo|navidad)\s*%s\b" % re.escape(n))
+        combos.sort(key=lambda c: 0 if patron.search(c.get("name") or "") else 1)
+    return combos
+
+
+async def _sumar_combos_pedidos(result, q):
+    """Si la busqueda o la clienta piden combo/promo, los combos van primero.
+
+    Va DESPUES de _apartar_combos: aquel ordena los combos que vinieron en la
+    busqueda de texto (productos comunes); este agrega los que la busqueda no
+    puede traer (kits). Sin repetidos.
+    """
+    if not (pide_combo(q) or pide_combo(get_once(TEXTO_CLIENTA) or "")):
+        return result
+    de_categoria = await _combos_de_categoria(q)
+    if not de_categoria:
+        return result
+    ids = {c.get("id") for c in de_categoria}
+    resto = [p for p in result if isinstance(p, dict) and p.get("id") not in ids] \
+        if isinstance(result, list) else []
+    logger.info("combos_de_categoria", q=q, combos=len(de_categoria))
+    return de_categoria + resto
+
+
 async def buscar_ampliado(q: str):
     """Reintento por termino suelto cuando la busqueda exacta vuelve vacia.
 
@@ -988,6 +1039,9 @@ async def search_specific_products(q: str):
     # Si no pidio un combo, los combos se apartan ANTES de mirar si vino vacia:
     # si quedaban solo combos, el rescate no corria (ver _apartar_combos).
     result, combos_apartados = await _apartar_combos(result, q)
+    # Los kits no entran en la busqueda de texto: si piden combo, se traen de
+    # la categoria. Si con eso hay resultado, no hace falta ningun rescate.
+    result = await _sumar_combos_pedidos(result, q)
     if isinstance(result, list) and not result:
         # Primero la categoria, PERO solo si la consulta es de las que el texto no
         # puede resolver (productos con nombre en ingles). Si no, la ampliada
@@ -1028,6 +1082,9 @@ async def search_by_category(category: str, keyword: str):
     # Si no pidio un combo, los combos se apartan ANTES de mirar si vino vacia:
     # si quedaban solo combos, el rescate no corria (ver _apartar_combos).
     result, combos_apartados = await _apartar_combos(result, q)
+    # Los kits no entran en la busqueda de texto: si piden combo, se traen de
+    # la categoria. Si con eso hay resultado, no hace falta ningun rescate.
+    result = await _sumar_combos_pedidos(result, q)
     if isinstance(result, list) and not result:
         # Primero la categoria, PERO solo si la consulta es de las que el texto no
         # puede resolver (productos con nombre en ingles). Si no, la ampliada
@@ -1102,12 +1159,7 @@ async def cupones_list():
     # se le pasan aca para que ante "hay promos?" los ofrezca con precio y link,
     # sin depender de que el modelo se acuerde de buscarlos. Pasan por el mismo
     # filtro de disponibilidad que cualquier producto (stock 0 = no aparecen).
-    combos = []
-    cid_combos = await _categoria_combos()
-    if cid_combos:
-        r = await call_tiendanube_api("/products", {"category_id": cid_combos, "per_page": 10})
-        if isinstance(r, list):
-            combos = r
+    combos = await _combos_de_categoria("")
     if combos:
         result["combos_vigentes"] = combos
     # La nota va SIEMPRE, no solo sin cupones. La tienda publica en Instagram
@@ -1117,7 +1169,9 @@ async def cupones_list():
     if combos:
         result["nota"] = (("Ademas de los cupones, h" if vigentes else "No hay cupones de "
                            "descuento para la web en este momento, pero h") +
-                          "ay combos a precio de promo que se compran en la web "
+                          # neutro a proposito: un kit sin descuento cuesta la
+                          # suma de sus productos, "a precio de promo" seria falso
+                          "ay combos (varios productos juntos) que se compran en la web "
                           "(combos_vigentes). Puede haber otras promos en el Instagram de la tienda.")
     elif vigentes:
         result["nota"] = ("Ademas de estos cupones puede haber promos publicadas en el "

@@ -71,10 +71,12 @@ def publicar_combos_en_memoria(cid):
     real = main.is_product_available
 
     def disponible(p):
-        if isinstance(p, dict) and any(c.get("id") == cid for c in (p.get("categories") or [])
-                                       if isinstance(c, dict)):
-            p = dict(p, published=True,
-                     variants=[dict(v, stock=5) for v in (p.get("variants") or [])])
+        # Solo los KITS se publican en memoria: los 4 combos-producto viejos se van
+        # a borrar y quedan ocultos, como en la tienda real. El stock de un kit
+        # sale de sus componentes (has_stock), que no se toca.
+        if isinstance(p, dict) and p.get("is_kit") and any(
+                c.get("id") == cid for c in (p.get("categories") or []) if isinstance(c, dict)):
+            p = dict(p, published=True)
         return real(p)
     main.is_product_available = disponible
 
@@ -99,7 +101,7 @@ async def correr():
     if not cid:
         sys.exit("La tienda no tiene categoria Combos: no hay nada que probar.")
     publicar_combos_en_memoria(cid)
-    print("categoria Combos:", cid, "(combos publicados SOLO en memoria)")
+    print("categoria Combos:", cid, "(solo los KITS publicados, y solo en memoria)")
     print()
 
     casos = [
@@ -109,9 +111,9 @@ async def correr():
         ("tenes media punta de lona?", "Media punta de lona", "edia punta", "Combo", None),
         ("tenes media punta?", "Media punta", "edia punta", "Combo", None),
         ("vi en instagram la promo de media punta + medias convertibles",
-         "Media punta", "Combo Navidad 1", None, "Combo"),
-        ("quiero la promo 2 de navidad", "Promo 2", "Combo Navidad 2", None, "Combo"),
-        ("cuanto sale la promo de los 4 productos?", "Combo", "Combo Navidad 4", None, "Combo"),
+         "Media punta", "Combo", None, "Combo"),
+        ("quiero la promo 2 de navidad", "Promo 2", "Combo Navidad 2", None, "Combo Navidad 2"),
+        ("tienen combos?", "Combo", "Combo", None, "Combo"),
     ]
     problemas = 0
     for texto, q, debe, no_debe, primero in casos:
@@ -129,6 +131,15 @@ async def correr():
         print("      %s" % (unido[:200] or "(vacio)"))
         if fallas:
             print("      -> " + "; ".join(fallas))
+
+    # Un kit no puede decir "Unica presentacion": en la web se elige talle y color.
+    res = await buscar("quiero la promo 2 de navidad", "Promo 2")
+    kits = [p for p in (res if isinstance(res, list) else []) if isinstance(p, dict)
+            and p.get("name", "").lower().startswith("combo")]
+    malos = [p["name"][:30] for p in kits if "nica presentaci" in (p.get("variants") or "")]
+    problemas += bool(malos) or not kits
+    print("[%s] variantes de los kits: %s" % ("MAL" if (malos or not kits) else "OK ",
+          (kits[0].get("variants") or "")[:120] if kits else "(no vino ningun kit)"))
 
     # La cache es global: misma q, dos clientas distintas.
     print()

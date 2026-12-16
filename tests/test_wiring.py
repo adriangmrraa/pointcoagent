@@ -269,7 +269,8 @@ def test_la_ampliada_tambien_aparta_los_combos():
 
 def test_cupones_list_trae_los_combos_vigentes():
     src = ast.unparse(_funcion("cupones_list"))
-    assert "combos_vigentes" in src and "_categoria_combos" in src
+    # trae los combos DE LA CATEGORIA (los kits no entran en la busqueda de texto)
+    assert "combos_vigentes" in src and "_combos_de_categoria" in src
 
 
 def test_chat_guarda_el_texto_de_la_clienta_antes_del_agente():
@@ -296,3 +297,22 @@ def test_la_cache_de_busqueda_separa_a_quien_pidio_combo():
     for nombre in ("search_specific_products", "search_by_category"):
         src = ast.unparse(_funcion(nombre))
         assert ":combo" in src and "TEXTO_CLIENTA" in src, nombre
+
+
+
+# --- kits (2026-12-16) ------------------------------------------------------------
+# Los kits de Tienda Nube NO entran en la busqueda por texto: medido, no
+# aparecieron ni buscando el nombre exacto de sus componentes. Solo por categoria.
+
+def test_las_busquedas_traen_combos_de_la_categoria_antes_del_rescate():
+    for nombre in ("search_specific_products", "search_by_category"):
+        f = _funcion(nombre)
+        sumar = _lineas_llamando(f, "_sumar_combos_pedidos")
+        rescate = _lineas_llamando(f, "buscar_por_categoria_equivalente")
+        assert sumar and rescate, nombre
+        assert min(sumar) < min(rescate), nombre
+
+
+def test_simplify_product_describe_los_kits():
+    src = ast.unparse(_funcion("simplify_product"))
+    assert "is_kit" in src and "kit_variants_text" in src

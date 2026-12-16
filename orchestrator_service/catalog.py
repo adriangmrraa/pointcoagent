@@ -29,6 +29,11 @@ def is_product_available(product) -> bool:
         return False
     if product.get("published") is False:
         return False
+    # Un KIT de Tienda Nube saca el stock de sus componentes, pero su unica
+    # variante viene con stock=None ("infinito"): sin esto, el bot ofreceria un
+    # kit con los componentes agotados. La API trae has_stock, calculado.
+    if product.get("is_kit") and product.get("has_stock") is False:
+        return False
     variants = product.get("variants") or []
     if not isinstance(variants, list) or not variants:
         # Sin variantes no hay dato de stock: no filtrar (mejor mostrar que ocultar por error).
@@ -487,3 +492,32 @@ def separar_combos(productos, ids_combo):
         pid = p.get("id") if isinstance(p, dict) else None
         (combos if pid in ids_combo else sueltos).append(p)
     return sueltos, combos
+
+
+# --- Kits de Tienda Nube (2026-12) ---------------------------------------------
+# Los combos se arman como KITS nativos: hasta 10 productos reales, el stock sale
+# de los componentes y la clienta elige talle y color de cada uno en la web. La
+# API devuelve el kit con UNA variante sin valores y stock=None, asi que
+# variant_availability_text daria "" y el bot diria "Unica presentacion", que es
+# falso: en la web se elige. La API trae los componentes (nombre y cantidad).
+
+def kit_variants_text(product):
+    """Que trae el kit y que talle/color se eligen en la web. "" si no es un kit."""
+    if not isinstance(product, dict) or not product.get("is_kit"):
+        return ""
+    partes = []
+    for c in product.get("components") or []:
+        if not isinstance(c, dict):
+            continue
+        nombre = ((c.get("name") or {}).get("es") or "").strip()
+        if not nombre:
+            continue
+        try:
+            cantidad = int(c.get("quantity") or 1)
+        except (TypeError, ValueError):
+            cantidad = 1
+        partes.append(("%d x %s" % (cantidad, nombre)) if cantidad > 1 else nombre)
+    if not partes:
+        return "Combo: el talle y el color de cada producto se eligen en la web al comprar"
+    return ("Trae: " + " + ".join(partes) +
+            ". El talle y el color de cada uno se eligen en la web al comprar")

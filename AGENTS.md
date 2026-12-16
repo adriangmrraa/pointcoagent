@@ -202,6 +202,26 @@ Cards". `public_coupons()` recibe la lista de categorias y le dice al modelo
 NUEVA (combos, promos) no entra sola en el cupon; hay que agregarla a mano, y
 el bot va a decir que no aplica a ella.
 
+**Los combos son KITS nativos de Tienda Nube (2026-12-16, decision de Carlos).**
+Hasta 10 productos reales; el stock sale de los componentes, la clienta elige
+talle y color de cada uno en la web, y el precio es la suma menos un % (no
+admite precio a mano). Lo que cambia para el bot, MEDIDO:
+- **Los kits NO entran en la busqueda de texto.** Un kit no aparecio ni buscando
+  el nombre exacto de sus componentes 29 minutos despues de creado; los
+  productos comunes aparecian en minutos. Solo se ven listando la categoria.
+  Por eso `_combos_de_categoria()` los trae de la categoria "Combos" y
+  `_sumar_combos_pedidos()` los pone primero cuando la busqueda O la clienta
+  piden combo/promo. "Promo 2" pone ese combo primero.
+- **El stock del kit no esta en su variante** (stock=None, "infinito"): la API
+  trae `has_stock`, calculado desde los componentes. `is_product_available` lo
+  mira SOLO para kits. Sin probar todavia que pase a False cuando se agota un
+  componente (hace falta un componente agotado de verdad).
+- **El kit trae UNA variante vacia**: en vez de "Unica presentacion" (falso),
+  `kit_variants_text()` dice que trae y que talle y color se eligen en la web.
+- La nota de `cupones_list` dice "combos (varios productos juntos)", no "a
+  precio de promo": un kit sin descuento cuesta la suma de sus productos.
+- `evals/banco_busqueda_combos.py` publica SOLO los kits en memoria: 9/9.
+
 **Combos (2026-12-16): las promos pasaron a ser productos.** Categoria "Combos"
 (id 42648053), ej. "Combo Navidad 2 (Promo 2): Bolsa de Red + Punteras de Gel y
 Tela". El bot ahora los BUSCA (regla del prompt "PROMOS Y COMBOS") y deriva solo
