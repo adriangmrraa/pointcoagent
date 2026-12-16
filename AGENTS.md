@@ -418,6 +418,14 @@ Derivacion obligatoria (`derivhumano`) ante: cambios/devoluciones, pedidos de de
 - **Puede:** Proponer fitting y derivar con `derivhumano`.
 - **PROHIBIDO:** Agendar horarios, confirmar direcciones, reprogramar turnos, asumir rol de coordinadora.
 - **Doble derivacion:** Si ya se derivo (visible en historial), solo confirmar que estan notificadas. No derivar dos veces.
+- **Puntas ya recibidas (NUEVO 2026-12-16):** la ficha de las puntas dice "cuando
+  recibas tus puntas, escribinos y coordinamos una videollamada; antes, no les
+  cosas elasticos ni cintas". Antes el bot contestaba "Si, podes coserles las
+  cintas" (4/4) e inventaba tecnicas de costura. Regla nueva en FITTING + cierre
+  (1b) en `derivhumano`: "No les cosas ni les hagas ningun ajuste todavia: las
+  probamos juntas en una videollamada...". Medido: coser/elasticos/videollamada
+  15/15 derivan (antes 0/5 en coser). Ruteo sin regresion a 20 corridas:
+  toppers 18 -> 20, punteras 20 -> 20.
 - **Mensaje de derivacion:** "Te derivamos con una asesora (FITTER), que esta capacitada para que encuentres la mejor punta que se adecue a TU PIE, en breve se contacta con vos."
 
 ---

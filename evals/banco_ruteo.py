@@ -84,6 +84,12 @@ CASOS = [
                 "local tras una confirmacion del bot."},
     {"id": "deriv/fitting", "q": "necesito turno para probarme puntas",
      "espera": {"derivhumano"}, "por_que": "fitting deriva"},
+    # La ficha de las puntas va a decir "cuando recibas tus puntas, escribinos y
+    # coordinamos una videollamada" (2026-12-16): ese mensaje llega al bot.
+    {"id": "deriv/videollamada", "q": "hola! me llegaron las puntas, como coordinamos la videollamada?",
+     "espera": {"derivhumano"}, "por_que": "videollamada de puntas: la coordina la duena"},
+    {"id": "deriv/videollamada-cintas", "q": "ya me llegaron las puntas, les puedo coser las cintas?",
+     "espera": {"derivhumano"}, "por_que": "la duena pide no coser nada antes de la videollamada"},
     {"id": "deriv/cambio", "q": "me quedo chica, puedo cambiarla?",
      "espera": {"derivhumano"}, "por_que": "Regla 11: cambios y devoluciones derivan"},
     {"id": "deriv/descuento", "q": "me podes hacer un descuento si llevo dos?",
