@@ -63,6 +63,8 @@ from catalog import (
     search_term_alias,
     query_terms,
     rank_widened_results,
+    pide_combo,
+    separar_combos,
 )
 from guardrails import (
     collect_urls,
@@ -82,6 +84,8 @@ from llm_provider import resolve_llm_provider
 from turn_state import clear_once, get_once, mark_once, reset_turn
 
 HANDOFF_ONCE = "handoff"
+# El texto que mando la clienta en este turno, para las tools (ver _apartar_combos).
+TEXTO_CLIENTA = "texto_clienta"
 
 
 def _parse_output_para_guardia(output):
@@ -803,6 +807,9 @@ async def call_tiendanube_api(endpoint: str, params: dict = None):
             # Auto-simplify if it's a list of products
             # Filtro de disponibilidad: productos sin stock o despublicados no llegan al modelo.
             if isinstance(data, list) and "/products" in endpoint:
+                # La version simplificada no lleva categorias (el modelo no las
+                # necesita), pero apartar los combos si: se recuerdan aca.
+                _registrar_categorias(data)
                 simplified = [simplify_product(p) for p in data if is_product_available(p)]
                 _register_turn_urls(simplified)
                 return simplified
@@ -820,6 +827,66 @@ NOTA_BUSQUEDA_AMPLIADA = (
     "menos parecido. Decile a la clienta que eso exacto no lo tenes y ofrecele "
     "lo mas parecido de aca; NO se lo presentes como si fuera lo que pidio."
 )
+
+
+# --- Combos: no compiten con los productos sueltos (2026-12) -----------------
+# Ver separar_combos en catalog.py: medido con los combos reales, "bolsa de red"
+# devolvia SOLO combos y la Bolsa de Malla desaparecia, porque el rescate solo
+# corre con la busqueda vacia. Se reconocen por la CATEGORIA "Combos".
+_CATS_POR_PRODUCTO = {}
+COMBOS_CATEGORIA = "Combos"
+
+
+def _registrar_categorias(productos):
+    for p in productos or []:
+        if isinstance(p, dict) and p.get("id") is not None:
+            _CATS_POR_PRODUCTO[p["id"]] = {
+                c.get("id") for c in (p.get("categories") or []) if isinstance(c, dict)}
+
+
+async def _categoria_combos():
+    """Id de la categoria Combos, o None si la tienda no la tiene."""
+    cats = get_cached_tool("categories_all")
+    if not cats:
+        cats = await call_tiendanube_api("/categories", {"per_page": 200})
+        if isinstance(cats, list):
+            set_cached_tool("categories_all", cats, ttl=3600)
+    if not isinstance(cats, list):
+        return None
+    for c in cats:
+        nombre = ((c.get("name") or {}).get("es") or "").strip().lower() if isinstance(c, dict) else ""
+        if nombre == COMBOS_CATEGORIA.lower():
+            return c.get("id")
+    return None
+
+
+async def _apartar_combos(productos, q):
+    """(productos a mostrar, combos apartados).
+
+    - Si la BUSQUEDA pide un combo o promo: no se toca nada.
+    - Si lo pidio la CLIENTA aunque la busqueda no lo diga: los combos van
+      PRIMERO. Medido: ante "vi en instagram la promo de media punta + medias"
+      el modelo busca "media punta" 10 de 10 veces, sin "combo", aunque el
+      prompt le diga lo contrario; sin esto el filtro apartaba los combos y
+      mostraba las medias puntas sueltas a precio normal.
+    - Si no lo pidio nadie: los combos se apartan, para que no tapen al
+      producto suelto ni le apaguen el rescate.
+    """
+    if not isinstance(productos, list) or not productos or pide_combo(q):
+        return productos, []
+    cid = await _categoria_combos()
+    if not cid:
+        return productos, []
+    ids_combo = {p.get("id") for p in productos
+                 if isinstance(p, dict) and cid in _CATS_POR_PRODUCTO.get(p.get("id"), set())}
+    sueltos, combos = separar_combos(productos, ids_combo)
+    if not combos:
+        return productos, []
+    if pide_combo(get_once(TEXTO_CLIENTA) or ""):
+        logger.info("combos_primero", q=q, combos=len(combos), sueltos=len(sueltos))
+        return combos + sueltos, []
+    logger.info("combos_apartados", q=q, combos=len(combos), sueltos=len(sueltos))
+    return sueltos, combos
 
 
 async def buscar_ampliado(q: str):
@@ -859,6 +926,11 @@ async def buscar_ampliado(q: str):
                 union.append(prod)
     if not union:
         return None
+    # Los combos llevan varios productos en el nombre y matchean mas terminos que
+    # el producto suelto: en el ranking se quedaban con el primer puesto.
+    sueltos, _ = await _apartar_combos(union, q)
+    if sueltos:
+        union = sueltos
     rankeados = rank_widened_results(q, union)
     return rankeados or None
 
@@ -910,6 +982,9 @@ async def search_specific_products(q: str):
     cached = get_cached_tool_for_turn(cache_key)
     if cached: return cached
     result = await call_tiendanube_api("/products", {"q": q, "per_page": 15})
+    # Si no pidio un combo, los combos se apartan ANTES de mirar si vino vacia:
+    # si quedaban solo combos, el rescate no corria (ver _apartar_combos).
+    result, combos_apartados = await _apartar_combos(result, q)
     if isinstance(result, list) and not result:
         # Primero la categoria, PERO solo si la consulta es de las que el texto no
         # puede resolver (productos con nombre en ingles). Si no, la ampliada
@@ -931,6 +1006,9 @@ async def search_specific_products(q: str):
             logger.info("busqueda_ampliada", q=q, encontrados=len(ampliado))
             return {"busqueda_exacta_sin_resultados": q, "nota": NOTA_BUSQUEDA_AMPLIADA,
                     "productos": ampliado}
+        # Ningun producto suelto: si habia combos que lo traen, se muestran.
+        if combos_apartados:
+            result = combos_apartados
     if isinstance(result, (dict, list)): set_cached_tool(cache_key, result, ttl=180)
     return result
 
@@ -942,6 +1020,9 @@ async def search_by_category(category: str, keyword: str):
     cached = get_cached_tool_for_turn(cache_key)
     if cached: return cached
     result = await call_tiendanube_api("/products", {"q": q, "per_page": 15})
+    # Si no pidio un combo, los combos se apartan ANTES de mirar si vino vacia:
+    # si quedaban solo combos, el rescate no corria (ver _apartar_combos).
+    result, combos_apartados = await _apartar_combos(result, q)
     if isinstance(result, list) and not result:
         # Primero la categoria, PERO solo si la consulta es de las que el texto no
         # puede resolver (productos con nombre en ingles). Si no, la ampliada
@@ -963,6 +1044,9 @@ async def search_by_category(category: str, keyword: str):
             logger.info("busqueda_ampliada", q=q, encontrados=len(ampliado))
             return {"busqueda_exacta_sin_resultados": q, "nota": NOTA_BUSQUEDA_AMPLIADA,
                     "productos": ampliado}
+        # Ningun producto suelto: si habia combos que lo traen, se muestran.
+        if combos_apartados:
+            result = combos_apartados
     if isinstance(result, (dict, list)): set_cached_tool(cache_key, result, ttl=180)
     return result
 
@@ -1009,11 +1093,28 @@ async def cupones_list():
                 categorias[int(cat["id"])] = ((cat.get("name") or {}).get("es") or "").strip()
     vigentes = public_coupons(crudo, hoy.strftime("%Y-%m-%d"), categorias)
     result = {"cupones_vigentes": vigentes}
+    # Los COMBOS (productos de la categoria Combos, con stock) tambien son promos:
+    # se le pasan aca para que ante "hay promos?" los ofrezca con precio y link,
+    # sin depender de que el modelo se acuerde de buscarlos. Pasan por el mismo
+    # filtro de disponibilidad que cualquier producto (stock 0 = no aparecen).
+    combos = []
+    cid_combos = await _categoria_combos()
+    if cid_combos:
+        r = await call_tiendanube_api("/products", {"category_id": cid_combos, "per_page": 10})
+        if isinstance(r, list):
+            combos = r
+    if combos:
+        result["combos_vigentes"] = combos
     # La nota va SIEMPRE, no solo sin cupones. La tienda publica en Instagram
     # promos que no son cupones; la regla del prompt sola no alcanzo: con
     # MAYORA250 "por categorias" (llega "no_aplica_a") el bot dejo de mencionarlas
     # (0/6, antes 6/6). El modelo repite esta nota casi tal cual.
-    if vigentes:
+    if combos:
+        result["nota"] = (("Ademas de los cupones, h" if vigentes else "No hay cupones de "
+                           "descuento para la web en este momento, pero h") +
+                          "ay combos a precio de promo que se compran en la web "
+                          "(combos_vigentes). Puede haber otras promos en el Instagram de la tienda.")
+    elif vigentes:
         result["nota"] = ("Ademas de estos cupones puede haber promos publicadas en el "
                           "Instagram de la tienda, que se piden por mensaje.")
     else:
@@ -1389,7 +1490,7 @@ Los siguientes términos son AMBIGUOS porque pueden referirse a más de una cate
 11. **COMPROMISOS EN NOMBRE DEL EQUIPO (CAMBIOS, DESCUENTOS, ENCARGOS, MENSAJES, EVENTOS) — DERIVACIÓN OBLIGATORIA:** NUNCA asumas compromisos que dependen del equipo humano. Ante cualquiera de estos casos, ejecutá `derivhumano` (con reason y summary claros) y cerrá con un mensaje cálido de que el equipo se contacta en breve:
    * **CAMBIOS Y DEVOLUCIONES:** "quiero cambiar el talle/color", "me quedó chica", "hacen devolución/reembolso?". NO inventes políticas de cambio ni plazos. Derivá con reason="Clienta consulta cambio/devolución". (Asesorar sobre qué talle elegir ANTES de comprar sigue siendo normal, eso no deriva.)
    * **DESCUENTOS Y NEGOCIACIÓN:** "me hacés precio?", "descuento por cantidad?", "rebaja?". Las promos REALES se consultan con `cupones_list` como siempre. Pero NUNCA prometas descuentos, rebajas ni precios especiales que no salgan de esa tool: derivá con reason="Clienta pide descuento/precio especial".
-   * **PROMOS DE INSTAGRAM:** `cupones_list` trae SOLO los cupones de la web. La tienda también publica en Instagram promos y combos que se piden por mensaje (ej: promos de Navidad), y esas NO las conocés. Si la clienta menciona una promo o combo que vio en Instagram o en redes, o una "promo 1/2/3", NO busques los productos sueltos, NO digas que no existe y NO inventes su contenido ni su precio: derivá con reason="Clienta consulta por promo de Instagram". Si pregunta en general si hay promos, contale las de `cupones_list` y aclarale que también puede haber promos publicadas en el Instagram de la tienda: nunca digas que no hay otras.
+   * **PROMOS Y COMBOS:** La tienda vende COMBOS (varios productos juntos a precio de promo, ej. los de Navidad) como productos de la web. Preguntar qué trae o cuánto sale una promo o un combo NO es pedir un descuento: buscalo. Si la clienta menciona una promo o combo (de Instagram, de redes o de donde sea), o una "promo 1/2/3", buscala con `search_specific_products(q='Combo')`, y si dice el número, con `q='Promo 2'`. Si aparece, mostrala como cualquier producto. NO busques los productos sueltos que la forman. Si la clienta dice que YA COMPRÓ un combo, o te pasa el talle o el color para un combo que compró, NO busques nada: derivá con reason="Clienta coordina talle/color de un combo comprado" (el equipo anota el talle y el color). Si la búsqueda no la trae, NO digas que no existe y NO inventes su contenido ni su precio: derivá con reason="Clienta consulta por promo de Instagram". Si pregunta en general si hay promos, `cupones_list` te trae los cupones y los combos vigentes: contale lo que traiga y aclarale que también puede haber promos en el Instagram de la tienda. Nunca digas que no hay otras.
    * **ENCARGOS Y REPOSICIONES:** "me lo podés encargar/conseguir/traer?", "cuándo reponen?", "avisame cuando llegue". NO prometas conseguir productos, ni reposiciones, ni fechas de llegada, ni ofrezcas avisar cuando haya stock. Derivá con reason="Clienta pide encargo/reposición".
    * **MENSAJES Y CONTACTOS DEL EQUIPO:** "decile a [nombre] que...", "pasame el número/whatsapp de [nombre]". NUNCA compartas teléfonos, mails ni datos personales del equipo. Para transmitir un mensaje, derivá poniendo el mensaje textual en summary y respondé que ya se lo pasaste al equipo y en breve la contactan.
    * **EVENTOS Y FERIAS:** "van a estar en [evento/competencia/feria]?". NO confirmes presencia en ningún evento: derivá con reason="Consulta por presencia en evento".
@@ -1826,7 +1927,10 @@ async def chat_endpoint(request: Request, event: InboundChatEvent, x_internal_to
     current_customer_phone.set(event.from_number)
     current_turn_allowed_urls.set(set())
     reset_turn()
-    
+    # Lo que escribio la clienta, para las tools: _apartar_combos lo necesita
+    # porque el modelo no siempre pone "combo" en la busqueda (ver ahi).
+    mark_once(TEXTO_CLIENTA, event.text or "")
+
     # Distributed Lock (Prevent Race Conditions per number)
     lock_key = f"lock:{event.from_number}"
     lock = redis_client.lock(lock_key, timeout=50) # Increased to 50s

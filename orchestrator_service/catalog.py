@@ -449,3 +449,41 @@ def rank_widened_results(query, productos, limite=6, marcas=None) -> list:
         return []
     mejor = max(score for score, _ in puntuados)
     return [p for score, p in puntuados if score == mejor][:limite]
+
+
+# --- Combos (2026-12) -----------------------------------------------------------
+# La tienda vende combos (varios productos juntos a precio de promo) como
+# productos de la categoria "Combos". Sus nombres llevan los productos que
+# traen: "Combo Navidad 2 (Promo 2): Bolsa de Red + Punteras de Gel y Tela".
+#
+# Problema medido con los combos reales (ocultos, simulando que se publican):
+# "bolsa de red" devolvia SOLO los 3 combos. El producto suelto se llama "Bolsa
+# de Malla", asi que la busqueda de texto daba 0 y el rescate por categoria lo
+# encontraba; con los combos ya no da 0, el rescate no corre, y la Bolsa de
+# Malla desaparece. Lo mismo con "punteras de gel" y "media punta de lona".
+#
+# Regla: si la clienta NO pidio un combo o una promo, los combos no compiten con
+# los productos sueltos. Se apartan ANTES de decidir si la busqueda vino vacia,
+# asi el rescate corre como siempre. Si al final no hay ningun producto suelto,
+# se muestran los combos que lo incluyen: mejor eso que nada.
+#
+# Se reconocen por CATEGORIA, no por el nombre: la duena va a nombrar los
+# proximos como quiera.
+
+_PIDE_COMBO = ("combo", "promo", "kit")
+
+
+def pide_combo(q):
+    """True si la consulta pide un combo o una promo."""
+    return any(t.startswith(_PIDE_COMBO) for t in query_terms(q or ""))
+
+
+def separar_combos(productos, ids_combo):
+    """(sueltos, combos) segun los ids de producto que son combos."""
+    if not isinstance(productos, list) or not ids_combo:
+        return productos, []
+    sueltos, combos = [], []
+    for p in productos:
+        pid = p.get("id") if isinstance(p, dict) else None
+        (combos if pid in ids_combo else sueltos).append(p)
+    return sueltos, combos

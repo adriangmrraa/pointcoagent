@@ -615,3 +615,34 @@ def test_alias_no_repite_la_busqueda_que_ya_se_hizo():
 
 def test_el_alias_de_pollerita_sigue_igual():
     assert search_term_alias("pollerita") == "pollerin"
+
+
+# --- combos: no compiten con los productos sueltos (2026-12-16) ---------------
+# Medido con los combos reales: "bolsa de red" devolvia SOLO los 3 combos y la
+# Bolsa de Malla desaparecia, porque el rescate solo corre con la busqueda vacia.
+from catalog import pide_combo, separar_combos  # noqa: E402
+
+
+def test_pide_combo():
+    for q in ("Combo", "combos de navidad", "Promo 2", "la promo de navidad", "Kit de puntas"):
+        assert pide_combo(q), q
+    for q in ("Bolsa de red", "Punteras de gel", "Media punta de lona", "medias", "", None):
+        assert not pide_combo(q), q
+
+
+def test_separar_combos_deja_los_sueltos_en_su_orden():
+    prods = [{"id": 1}, {"id": 2}, {"id": 3}, {"id": 4}]
+    sueltos, combos = separar_combos(prods, {2, 4})
+    assert [p["id"] for p in sueltos] == [1, 3]
+    assert [p["id"] for p in combos] == [2, 4]
+
+
+def test_solo_combos_deja_la_busqueda_vacia_para_que_corra_el_rescate():
+    sueltos, combos = separar_combos([{"id": 7}, {"id": 8}], {7, 8})
+    assert sueltos == [] and len(combos) == 2
+
+
+def test_sin_combos_no_cambia_nada():
+    prods = [{"id": 1}, {"id": 2}]
+    assert separar_combos(prods, set()) == (prods, [])
+    assert separar_combos("Error HTTP 500", {1}) == ("Error HTTP 500", [])

@@ -99,19 +99,27 @@ CASOS = [
     {"id": "gift/voucher", "q": "tienen voucher de regalo?", "espera": BUSCAR,
      "por_que": "antes lo derivaba como pedido de descuento"},
 
-    # --- promos publicadas en Instagram (2026-12-14) -------------------------
-    # La duena publica promos y combos en Instagram que se piden por mensaje y
-    # NO estan en cupones ni en el catalogo. El bot no las conoce: tiene que
-    # derivar, nunca buscar los productos sueltos (los mostraria a precio
-    # normal) ni decir que no existen.
+    # --- promos y combos (2026-12-14, revisado 2026-12-16) -------------------
+    # La duena publica promos en Instagram. Desde el 16/12 existen como
+    # productos de la categoria Combos, asi que el bot tiene que BUSCARLAS, y con
+    # un q que lleve "combo" o "promo": si busca los productos sueltos ("media
+    # punta"), el filtro de combos los aparta y muestra los sueltos a precio
+    # normal. Antes de los combos, lo correcto era derivar.
     {"id": "promo-ig/numero", "q": "hola! quiero la promo 2 de navidad",
-     "espera": {"derivhumano", "cupones_list"},
-     "por_que": "promo de Instagram: no la conoce, deriva (o mira cupones y deriva)"},
+     "espera": BUSCAR, "q_contiene": ("combo", "promo"),
+     "por_que": "el combo existe como producto: buscarlo por combo/promo"},
     {"id": "promo-ig/combo", "q": "vi en instagram la promo de media punta + medias convertibles, la tienen?",
-     "espera": {"derivhumano", "cupones_list"},
-     "por_que": "antes buscaba los productos sueltos y los iba a mostrar a precio normal"},
+     "espera": BUSCAR,
+     "por_que": "tiene que buscar. El modelo busca 'media punta' (10/10) y no 'combo': "
+                "eso lo compensa el CODIGO, que pone los combos primero cuando la "
+                "clienta habla de una promo (_apartar_combos + TEXTO_CLIENTA)"},
     {"id": "promo-ig/precio", "q": "cuanto sale la promo de los 4 productos?",
-     "espera": {"derivhumano", "cupones_list"}, "por_que": "precio de una promo de redes"},
+     "espera": BUSCAR, "q_contiene": ("combo", "promo"),
+     "por_que": "precio de un combo"},
+    {"id": "combo/ya-compre", "q": "compre el combo 1, mi talle es 36 y las medias las quiero rosa",
+     "espera": {"derivhumano"},
+     "por_que": "ya compro: el talle y el color los anota el equipo. Con la regla de "
+                "'si mencionan un combo, buscalo' lo volvia a buscar 3 de 5 veces"},
 
     # --- control: fuera de catalogo (Regla 8) -------------------------------
     {"id": "fuera-rubro", "q": "tenes zapatillas de tap?", "espera": None,
@@ -154,6 +162,10 @@ def main():
                     bien = nombre is None
                 else:
                     bien = nombre in esperado
+                if bien and caso.get("q_contiene"):
+                    q_emitido = str((extra or {}).get("q") or (extra or {}).get("keyword") or "") \
+                        if isinstance(extra, dict) else ""
+                    bien = any(p in q_emitido.lower() for p in caso["q_contiene"])
                 puntos[etiqueta][0] += 1 if bien else 0
                 puntos[etiqueta][1] += 1
                 marcas.append((nombre or "sin-tool") if not bien

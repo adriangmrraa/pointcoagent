@@ -248,3 +248,43 @@ def test_cupones_list_siempre_avisa_de_las_promos_de_instagram():
     # dejo de mencionar las promos de Instagram (0/6). La nota va siempre.
     src = ast.unparse(_funcion("cupones_list"))
     assert src.count("Instagram") >= 2, "cupones_list ya no avisa de las promos de Instagram"
+
+
+# --- combos (2026-12-16) -------------------------------------------------------
+
+def test_las_dos_busquedas_apartan_los_combos_antes_del_rescate():
+    # Si se apartaran DESPUES de mirar si vino vacia, el rescate no correria con
+    # "bolsa de red" (solo combos) y la Bolsa de Malla desaparecia.
+    for nombre in ("search_specific_products", "search_by_category"):
+        f = _funcion(nombre)
+        apartar = _lineas_llamando(f, "_apartar_combos")
+        rescate = _lineas_llamando(f, "buscar_por_categoria_equivalente")
+        assert apartar and rescate, nombre
+        assert min(apartar) < min(rescate), nombre
+
+
+def test_la_ampliada_tambien_aparta_los_combos():
+    assert _lineas_llamando(_funcion("buscar_ampliado"), "_apartar_combos")
+
+
+def test_cupones_list_trae_los_combos_vigentes():
+    src = ast.unparse(_funcion("cupones_list"))
+    assert "combos_vigentes" in src and "_categoria_combos" in src
+
+
+def test_chat_guarda_el_texto_de_la_clienta_antes_del_agente():
+    # _apartar_combos lo lee: si la clienta habla de una promo, los combos van
+    # primero aunque el modelo busque "media punta" sin "combo".
+    chat = _funcion("chat_endpoint")
+    reset = _lineas_llamando(chat, "reset_turn")
+    marca = [n.lineno for n in ast.walk(chat)
+             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "mark_once"
+             and n.args and getattr(n.args[0], "id", "") == "TEXTO_CLIENTA"]
+    agente = _lineas_metodo(chat, "ainvoke")
+    assert reset and marca and agente
+    assert min(reset) < min(marca) < min(agente)
+
+
+def test_apartar_combos_mira_lo_que_escribio_la_clienta():
+    src = ast.unparse(_funcion("_apartar_combos"))
+    assert "TEXTO_CLIENTA" in src and "pide_combo" in src

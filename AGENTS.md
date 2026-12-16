@@ -202,6 +202,35 @@ Cards". `public_coupons()` recibe la lista de categorias y le dice al modelo
 NUEVA (combos, promos) no entra sola en el cupon; hay que agregarla a mano, y
 el bot va a decir que no aplica a ella.
 
+**Combos (2026-12-16): las promos pasaron a ser productos.** Categoria "Combos"
+(id 42648053), ej. "Combo Navidad 2 (Promo 2): Bolsa de Red + Punteras de Gel y
+Tela". El bot ahora los BUSCA (regla del prompt "PROMOS Y COMBOS") y deriva solo
+si no estan o si la clienta YA compro y pasa talle/color.
+
+- **Los combos tapaban productos sueltos.** Medido con los combos reales
+  (ocultos, simulando que se publican): "bolsa de red", "punteras de gel" y
+  "media punta de lona" devolvian SOLO combos. El suelto se llama distinto
+  ("Bolsa de Malla"), la busqueda de texto daba 0 y el rescate lo encontraba;
+  con los combos ya no da 0 y el rescate no corre: la regresion historica de la
+  MESH BAGS. `_apartar_combos()` los aparta ANTES del chequeo de vacio (y en la
+  busqueda ampliada, donde matchean mas terminos y se quedaban con el ranking).
+  Verificado: con el filtro, las 6 busquedas de sueltos dan exactamente lo
+  mismo que hoy. Se reconocen por la CATEGORIA, no por el nombre.
+- **El modelo no siempre pone "combo" en la busqueda.** Ante "vi en instagram la
+  promo de media punta + medias" busca "media punta" 10 de 10, aunque el prompt
+  diga lo contrario. Por eso `/chat` guarda el texto de la clienta en el estado
+  del turno (`TEXTO_CLIENTA`) y, si ELLA hablo de promo/combo, los combos van
+  PRIMERO aunque la busqueda no lo diga. Con eso contesta con el Combo 1 3/3.
+- **`cupones_list` trae tambien `combos_vigentes`**, asi "hay promos?" los
+  ofrece con precio y link sin depender de que el modelo los busque.
+- Combos sin stock (o No listados) no aparecen, como cualquier producto.
+- **Ruteo medido** (10 corridas contra produccion, 1926d0f): "cuanto sale la
+  promo de los 4" 0/10 -> 10/10 (hubo que aclarar que preguntar el precio de un
+  combo NO es pedir descuento: sin eso lo derivaba como descuento 10/10);
+  "promo 2" 0/10 -> 10/10; "compre el combo 1, mi talle es 36" 1/10 -> 10/10
+  (deriva, el equipo anota talle y color); "me haces descuento?" sigue
+  derivando 10/10; ningun control bajo.
+
 **La solucion de fondo es que las promos existan en la tienda** como productos
 (categoria de combos): asi el bot las encuentra solo, con precio y link, y se
 pueden comprar en la web. Lo decide la duena.
