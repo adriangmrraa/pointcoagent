@@ -231,26 +231,19 @@ si no estan o si la clienta YA compro y pasa talle/color.
 - **`cupones_list` trae tambien `combos_vigentes`**, asi "hay promos?" los
   ofrece con precio y link sin depender de que el modelo los busque.
 - Combos sin stock (o No listados) no aparecen, como cualquier producto.
-- **Ruteo medido** (10 corridas contra produccion, 1926d0f): "cuanto sale la
-  promo de los 4" 0/10 -> 10/10 (hubo que aclarar que preguntar el precio de un
-  combo NO es pedir descuento: sin eso lo derivaba como descuento 10/10);
-  "promo 2" 0/10 -> 10/10; "compre el combo 1, mi talle es 36" 1/10 -> 10/10
-  (deriva, el equipo anota talle y color); "me haces descuento?" sigue
-  derivando 10/10; ningun control bajo.
-
-**La solucion de fondo es que las promos existan en la tienda** como productos
-(categoria de combos): asi el bot las encuentra solo, con precio y link, y se
-pueden comprar en la web. Lo decide la duena.
-
----
-
-## Consejos de Calce y Talles Inventados (NUEVO 2026-11, CORREGIDO 2026-11-20)
-
-El bot NO sabe como le va a calzar una zapatilla: depende del pie. Si inventa
-una conversion -"el 38 equivale a 5 1/2"- la clienta compra el talle equivocado
-y termina en un cambio o en un viaje al local al vacio. Para puntas ademas
-contradice el protocolo de fitting, que existe porque hay que tomarle el pie.
-
+- **Ruteo medido, version FINAL** (10 corridas contra produccion, 1926d0f).
+  Una primera version larga de la regla (1.112 caracteres) arreglaba todo lo de
+  combos pero ROMPIA accesorios: "tenes toppers de puntas?" 10/10 -> 4/10 y
+  "algo para separar los dedos" 10/10 -> 7/10 (bisect: no era la linea de gift
+  cards ni la de promos de Instagram, era el texto largo de combos). Se achico a
+  345 caracteres, porque el codigo ya resuelve lo dificil. Resultado final:
+  toppers 10/10, dedos 10/10, punteras 9/10, prot-punta 9/10; "promo 2" 0 -> 10;
+  "promo de media punta" 10/10; "ya compre el combo" 0 -> 10 (deriva);
+  descuento sigue derivando 10/10; "hay promos?" menciona Instagram 6/6.
+  **Trade-off aceptado:** "cuanto sale la promo de los 4 productos?" sigue
+  derivandose como descuento (0/10 busca). La version que lo arreglaba rompia
+  "toppers", que es una pregunta de todos los dias; esta es de temporada y la
+  contesta la duena con el precio.
 - **Prohibicion en el prompt:** seccion de veracidad, junto a "Prohibido
   inventar". Dice que los talles que existen son EXACTAMENTE los del campo
   `variants`, y que si piden uno que no esta hay que decir que talles maneja ese
