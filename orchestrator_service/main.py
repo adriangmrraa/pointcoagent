@@ -978,7 +978,10 @@ async def search_specific_products(q: str):
     2. DO NOT include attributes like COLOR or SIZE in 'q'. Search ONLY for the base product name (e.g. search 'Leotardo', not 'Leotardo negro').
     3. Filter by color/size internally by checking the 'variants' field in the output.
     Input 'q' is the keyword."""
-    cache_key = f"productsq:{q}"
+    # La cache es GLOBAL (Redis, 180s) y el resultado depende de si la clienta
+    # hablo de promo/combo (_apartar_combos): va en la clave. Sin eso, la que
+    # dijo "promo" le dejaba "combos primero" a la siguiente que buscara lo mismo.
+    cache_key = f"productsq:{q}" + (":combo" if pide_combo(get_once(TEXTO_CLIENTA) or "") else "")
     cached = get_cached_tool_for_turn(cache_key)
     if cached: return cached
     result = await call_tiendanube_api("/products", {"q": q, "per_page": 15})
@@ -1016,7 +1019,9 @@ async def search_specific_products(q: str):
 async def search_by_category(category: str, keyword: str):
     """Search for products by category and keyword in Tienda Nube. Returns top 3 results simplified."""
     q = f"{category} {keyword}"
-    cache_key = f"search_by_category:{category}:{keyword}"
+    # misma razon que en search_specific_products: la cache es global
+    cache_key = (f"search_by_category:{category}:{keyword}"
+                 + (":combo" if pide_combo(get_once(TEXTO_CLIENTA) or "") else ""))
     cached = get_cached_tool_for_turn(cache_key)
     if cached: return cached
     result = await call_tiendanube_api("/products", {"q": q, "per_page": 15})

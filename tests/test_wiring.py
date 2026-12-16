@@ -288,3 +288,11 @@ def test_chat_guarda_el_texto_de_la_clienta_antes_del_agente():
 def test_apartar_combos_mira_lo_que_escribio_la_clienta():
     src = ast.unparse(_funcion("_apartar_combos"))
     assert "TEXTO_CLIENTA" in src and "pide_combo" in src
+
+
+def test_la_cache_de_busqueda_separa_a_quien_pidio_combo():
+    # La cache es global (Redis, 180s) y el resultado depende del texto de la
+    # clienta: sin esto se cruzaban resultados entre clientas.
+    for nombre in ("search_specific_products", "search_by_category"):
+        src = ast.unparse(_funcion(nombre))
+        assert ":combo" in src and "TEXTO_CLIENTA" in src, nombre

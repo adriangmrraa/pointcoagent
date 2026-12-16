@@ -221,6 +221,13 @@ si no estan o si la clienta YA compro y pasa talle/color.
   diga lo contrario. Por eso `/chat` guarda el texto de la clienta en el estado
   del turno (`TEXTO_CLIENTA`) y, si ELLA hablo de promo/combo, los combos van
   PRIMERO aunque la busqueda no lo diga. Con eso contesta con el Combo 1 3/3.
+- **Cache:** las busquedas se cachean 180s en Redis, GLOBAL para todas las
+  clientas. Como el resultado depende de si la clienta hablo de promo/combo, eso
+  va en la clave (`productsq:{q}:combo`). Sin eso, la que dijo "promo" le dejaba
+  "combos primero" a la siguiente que buscara lo mismo, y al reves.
+- **Probado con las tools REALES** (`evals/banco_busqueda_combos.py`: corre
+  `search_specific_products` contra la API real, combos publicados solo en
+  memoria, Redis de mentira): 8/8, incluida la MESH BAGS y la cache sin cruces.
 - **`cupones_list` trae tambien `combos_vigentes`**, asi "hay promos?" los
   ofrece con precio y link sin depender de que el modelo los busque.
 - Combos sin stock (o No listados) no aparecen, como cualquier producto.
@@ -454,6 +461,7 @@ nombres y telefonos de clientas.
 | `eval_combinaciones.py` | mide si el bot promete combinaciones talle/color que no existen | al tocar variantes o el prompt |
 | `banco_ruteo.py` | 23 casos: a que tool va cada consulta, incluidas las regresiones historicas y las desambiguaciones que SI corresponden | **obligatorio antes de tocar el prompt** |
 | `banco_talles.py` | si inventa talles o consejos de calce; reproduce el reintento del guardia | al tocar talles, variantes o el prompt |
+| `banco_busqueda_combos.py` | corre las tools de busqueda REALES (sin modelo): los combos no tapan productos sueltos y la cache no cruza clientas | antes de publicar combos o tocar la busqueda |
 | `banco_giftcards.py` | ofrece las gift cards con link y no filtra ningun codigo (cupones crudos vs tuberia actual) | antes de publicar gift cards o tocar cupones/pedidos |
 
 Los tres ultimos comparan el prompt de **HEAD** (lo que esta corriendo) contra el
