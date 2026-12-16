@@ -674,6 +674,8 @@ def test_kit_dice_que_trae_y_que_se_elige_en_la_web():
     t = kit_variants_text(KIT)
     assert "Bolsa de Malla MESH BAGS" in t and "Punteras Ouch Pouch" in t
     assert "se eligen en la web" in t
+    # no promete elegir color: hay kits con el color fijo
+    assert "color" not in t
     assert "nica presentaci" not in t
 
 

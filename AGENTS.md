@@ -217,7 +217,10 @@ admite precio a mano). Lo que cambia para el bot, MEDIDO:
   mira SOLO para kits. Sin probar todavia que pase a False cuando se agota un
   componente (hace falta un componente agotado de verdad).
 - **El kit trae UNA variante vacia**: en vez de "Unica presentacion" (falso),
-  `kit_variants_text()` dice que trae y que talle y color se eligen en la web.
+  `kit_variants_text()` dice que trae y que "las opciones de cada producto se
+  eligen en la web". NO dice "talle y color": los Combos 1 y 4 tienen el color
+  FIJO (Etoile Salmon, medias Rosa) y la API no lo expone; lo dice la
+  descripcion del kit, que el bot lee (dentro de los 300 caracteres).
 - La nota de `cupones_list` dice "combos (varios productos juntos)", no "a
   precio de promo": un kit sin descuento cuesta la suma de sus productos.
 - `evals/banco_busqueda_combos.py` publica SOLO los kits en memoria: 9/9.

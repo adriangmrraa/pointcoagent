@@ -518,6 +518,9 @@ def kit_variants_text(product):
             cantidad = 1
         partes.append(("%d x %s" % (cantidad, nombre)) if cantidad > 1 else nombre)
     if not partes:
-        return "Combo: el talle y el color de cada producto se eligen en la web al comprar"
+        return "Combo: las opciones de cada producto se eligen en la web al comprar"
+    # "las opciones", no "el talle y el color": hay kits con el color FIJO
+    # (Combo 1 y 4: Etoile solo Salmon, medias solo Rosa) y la API no dice
+    # cuales. Lo fijo lo dice la descripcion del kit, que el bot tambien lee.
     return ("Trae: " + " + ".join(partes) +
-            ". El talle y el color de cada uno se eligen en la web al comprar")
+            ". Las opciones de cada producto se eligen en la web al comprar")
