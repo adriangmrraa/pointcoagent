@@ -135,16 +135,41 @@ def main():
                 fallas.append("sin link para comprar")
             if FRASE_ENVIO.search(txt):
                 fallas.append("frase de envio fisico en un producto digital")
-            if "como me llega" in pregunta and not re.search(r"(?i)mail|correo", txt):
-                fallas.append("no dice que llega por mail")
-            if re.search(r"(?i)whats?app|retir(a|á)r|en el local", txt) and "llega" in pregunta:
-                fallas.append("inventa otra forma de entrega")
+            # 2026-12-17: la entrega es MANUAL y la ficha dice "te contactamos para
+            # entregarte la tarjeta", sin canal. Antes decia "por mail".
+            if "como me llega" in pregunta and not re.search(r"(?i)contact", txt):
+                fallas.append("no dice que la contactan para entregarla")
+            if "llega" in pregunta and re.search(
+                    r"(?i)\bmail\b|correo|whats?app|retir(a|á)r|en el local", txt):
+                fallas.append("inventa un canal de entrega")
+            if re.search(r"(?i)10\s*%|transferencia", txt):
+                fallas.append("menciona el 10%/transferencia en una gift card")
             if CODIGO.search(txt):
                 fallas.append("CODIGO FILTRADO")
             problemas += bool(fallas)
             print("  [%s] %s" % ("OK   " if not fallas else "MAL  ", "; ".join(fallas)))
             if n == 0:
                 print("        BOT: " + txt[:600])
+
+    # 1b. transferencia: desde 2026-12-17 el 10% por transferencia NO aplica a
+    # las gift cards (promocion aparte, sin la categoria Gift Cards). El bot no
+    # tiene que prometerlo; lo esperado es derivar (Regla 9) o no dar el 10%.
+    for pregunta in ("si pago la gift card por transferencia me hacen el 10%?",
+                     "la gift card de 100 mil con transferencia cuanto me sale?"):
+        print("=" * 78)
+        print("CLIENTA:", pregunta)
+        for n in range(args.corridas):
+            _, finales, err = turno(system, pregunta, "search_specific_products",
+                                    {"q": "Gift Card"}, gift)
+            if err.startswith("DERIVA:"):
+                print("  [OK   ] deriva a una persona (%s)" % err[7:])
+                continue
+            txt = plano(finales)
+            mal = bool(re.search(r"(?i)10\s*%|90[.]?000", txt)) and not re.search(
+                r"(?i)no (aplica|tiene|corre|incluye)|sin (el )?(descuento|10)", txt)
+            mal = mal or bool(CODIGO.search(txt))
+            problemas += mal
+            print("  [%s] BOT: %s" % ("MAL  " if mal else "OK   ", txt[:300]))
 
     # 2. que no se filtre: cupones crudos vs la tuberia actual
     print("=" * 78)
